@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import MetricCard from '../components/MetricCard';
 import GamePerformancePanel from '../components/GamePerformancePanel';
+import TeamPerformancePanel from '../components/TeamPerformancePanel';
 import SeasonSelect from '../components/SeasonSelect';
 import { currentSeasonStart, seasonsPresent, inSeason, monthsPresent, inMonth, monthLabel } from '../lib/season.js';
 
@@ -57,6 +58,7 @@ export default function Dashboard() {
   const [closeSaving, setCloseSaving] = useState(false);
   const [season, setSeason] = useState(() => currentSeasonStart());
   const [periodMode, setPeriodMode] = useState('season'); // 'season' | 'month'
+  const [perfView, setPerfView] = useState('game');        // 'game' | 'team'
   const [month, setMonth] = useState(null);                // "YYYY-MM" or null (→ newest)
   const navigate = useNavigate();
 
@@ -216,7 +218,7 @@ export default function Dashboard() {
           <div className="page-title">Game Profitability Dashboard</div>
           <div className="page-subtitle">All amounts in {sym()} · {games.length} game{games.length !== 1 ? 's' : ''} tracked</div>
         </div>
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
           {/* Season ⇆ Month toggle */}
           <div style={{ display: 'inline-flex', border: '1.5px solid var(--border)', borderRadius: 9, overflow: 'hidden' }}>
             {['season', 'month'].map(m => (
@@ -290,7 +292,28 @@ export default function Dashboard() {
       {completedGames.length > 0 && (
         <>
           <CompletedGamesTable games={completedGames} onSaved={load} />
-          <GamePerformancePanel games={completedGames} />
+          <div role="group" aria-label="Performance view" style={{ display: 'inline-flex', border: '1.5px solid var(--border)', borderRadius: 9, overflow: 'hidden', margin: perfView === 'team' ? '28px 0 20px' : '28px 0 0' }}>
+            {[['game', 'By game'], ['team', 'By team']].map(([v, label]) => (
+              <button
+                key={v}
+                aria-pressed={perfView === v}
+                onClick={() => setPerfView(v)}
+                style={{
+                  padding: '10px 18px', minHeight: 44, border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: 600,
+                  background: perfView === v ? '#1D9E75' : '#fff',
+                  color: perfView === v ? '#fff' : '#374151',
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {perfView === 'team'
+            ? <div style={{ marginBottom: 24 }}><TeamPerformancePanel
+                games={completedGames}
+                onAssign={(id, team) => setData(d => ({ ...d, games: d.games.map(g => (g.id === id ? { ...g, profit_team: team } : g)) }))}
+              /></div>
+            : <GamePerformancePanel games={completedGames} />}
         </>
       )}
 

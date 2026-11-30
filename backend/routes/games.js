@@ -5,6 +5,7 @@ const path = require('path');
 const fs = require('fs');
 const db = require('../database');
 const { parseGameFile } = require('../utils/parser');
+const audit = require('../services/audit');
 
 const upload = multer({
   dest: path.join(__dirname, '../uploads/'),
@@ -156,7 +157,7 @@ router.get('/', (req, res) => {
   try {
     const gamesFromTable = db.prepare(`
       SELECT id, name, date, uploaded_at, total_revenue, total_ticket_cost,
-        eli_cost, eli_paid, total_all_costs, net_profit, margin_percent, tickets_sold, completed
+        eli_cost, eli_paid, total_all_costs, net_profit, margin_percent, tickets_sold, completed, profit_team
       FROM games ORDER BY date DESC, uploaded_at DESC
     `).all();
 
@@ -433,6 +434,26 @@ router.put('/:id/eli-payment', (req, res) => {
     db.prepare('UPDATE games SET eli_paid = ? WHERE id = ?').run(eliPaid, req.params.id);
     const owed = round2((game.eli_cost || 0) - eliPaid);
     res.json({ id: game.id, eli_cost: game.eli_cost || 0, eli_paid: eliPaid, eli_owed: owed });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// PUT /api/games/:id/profit-team { team } - club this game's profit is credited to; null clears it.
+// Grouping only: never touches any amount.
+router.put('/:id/profit-team', (req, res) => {
+  try {
+    const { team } = req.body;
+    if (team !== null && (typeof team !== 'string' || !team.trim() || team.trim().length > 80)) {
+      return res.status(400).json({ error: 'team must be a name (max 80 chars) or null' });
+    }
+    const game = db.prepare('SELECT id, profit_team FROM games WHERE id = ?').get(req.params.id);
+    if (!game) return res.status(404).json({ error: 'Game not found' });
+    const value = team === null ? null : team.trim();
+    db.prepare('UPDATE games SET profit_team = ? WHERE id = ?').run(value, game.id);
+    audit.log({ source: 'manual', action: 'UPDATE', table_name: 'games', record_id: game.id, field: 'profit_team', old_value: game.profit_team, new_value: value });
+    res.json({ id: game.id, profit_team: value });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: err.message });
