@@ -1,0 +1,177 @@
+<title>Meni Trader Book Spec</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&family=Inter:wght@400;600&display=swap">
+<style>
+/* Layout: one reading column, a spec you approve on the phone; status chips carry state */
+:root{
+  --bg:#f5f7fb; --card:#ffffff; --fg:#14213d; --muted:#5b6478; --line:#dde3ee;
+  --accent:#1f5fd1; --accent-soft:#e6eefc; --good:#0f8a4b; --good-soft:#e3f5ea;
+  --warn:#a35a00; --warn-soft:#fff1dc; --bad:#b42318; --bad-soft:#fde8e6;
+  --f-body:"Heebo","Inter",system-ui,sans-serif; --f-latin:"Inter",system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0e1422; --card:#161e30; --fg:#e7ecf5; --muted:#9aa5bb; --line:#27324a;
+  --accent:#7aa7ff; --accent-soft:#1c2a48; --good:#4ccf8a; --good-soft:#123324;
+  --warn:#f0b45a; --warn-soft:#3a2a12; --bad:#ff8a80; --bad-soft:#3d1b19; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0e1422; --card:#161e30; --fg:#e7ecf5; --muted:#9aa5bb; --line:#27324a;
+  --accent:#7aa7ff; --accent-soft:#1c2a48; --good:#4ccf8a; --good-soft:#123324;
+  --warn:#f0b45a; --warn-soft:#3a2a12; --bad:#ff8a80; --bad-soft:#3d1b19; color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:16px;line-height:1.65;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:24px 64px}
+.wrap{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:20px}
+h1{font-size:1.75rem;line-height:1.25;margin:0;font-weight:800;text-wrap:balance}
+h2{font-size:1.2rem;margin:0 0 8px;font-weight:700;text-wrap:balance}
+h3{font-size:1rem;margin:12px 0 4px}
+p{margin:0 0 8px} ul,ol{margin:0 0 8px;padding-inline-start:22px} li{margin-bottom:4px}
+.lede{color:var(--muted)}
+.chip{display:inline-block;font-size:.8rem;font-weight:700;padding:2px 10px;border-radius:999px;letter-spacing:.02em}
+.c-wait{background:var(--warn-soft);color:var(--warn)} .c-good{background:var(--good-soft);color:var(--good)}
+.c-acc{background:var(--accent-soft);color:var(--accent)} .c-bad{background:var(--bad-soft);color:var(--bad)}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.fact{border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.fact b{display:block;font-size:.85rem;color:var(--muted);font-weight:500}
+.ladder{display:flex;flex-direction:column;gap:10px}
+.step{border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:4px}
+.step .h{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-weight:700}
+.step.rec{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+.note{background:var(--warn-soft);border-radius:10px;padding:10px 12px;color:var(--fg)}
+.note b{color:var(--warn)}
+.tbl{overflow-x:auto} table{border-collapse:collapse;width:100%;min-width:520px;font-size:.95rem}
+th,td{border-bottom:1px solid var(--line);padding:8px;text-align:start;vertical-align:top}
+th{color:var(--muted);font-weight:500;font-size:.85rem}
+td.n{font-family:var(--f-latin);font-variant-numeric:tabular-nums;white-space:nowrap}
+code,.lt{font-family:var(--f-latin);font-size:.9em}
+code{background:var(--accent-soft);padding:1px 6px;border-radius:5px}
+.dec{display:flex;flex-direction:column;gap:12px}
+.q{border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.q .t{font-weight:700} .q .o{color:var(--muted)}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+</style>
+
+<div class="wrap" dir="rtl" lang="he">
+
+<header style="display:flex;flex-direction:column;gap:8px">
+  <span><span class="chip c-wait">ממתין לאישור שלך</span> <span class="chip c-acc">לא נכתב קוד</span></span>
+  <h1>ספר הסוחרים של מני - מפרט בנייה</h1>
+  <p class="lede">כיוון 5+2 שבחרת: מני מכניס בקול (באפליקציה, ובהמשך בוואטסאפ), ורואה הכול ב"ספר אנשים". בנוי כך שלקוח הבא מוקם בפקודה אחת. עודכן <bdi>30/11/2026</bdi>.</p>
+  <div class="facts">
+    <div class="fact"><b>איפה מני</b>לונדון, בטלפון שלו</div>
+    <div class="fact"><b>שפה</b>אנגלית עכשיו, עברית כהגדרה בעתיד</div>
+    <div class="fact"><b>יום ראשון</b>טוענים את הנתונים הקיימים שלו</div>
+  </div>
+</header>
+
+<section>
+  <h2>1. וואטסאפ - הדרך הפשוטה (בדקתי)</h2>
+  <p><b>לא צריך עסק רשום, לא צריך אימות עסק, ולא צריך לקנות מספר כדי להתחיל.</b> המדרגות:</p>
+  <div class="ladder">
+    <div class="step">
+      <div class="h"><span class="chip c-good">מהיום הראשון</span> בלי בוט בכלל</div>
+      <div>מני מדבר לתוך האפליקציה עצמה (כפתור מיקרופון). "שלח חשבון לניר" פותח את הוואטסאפ <b>של מני</b> עם הודעה מוכנה, והוא לוחץ שלח. אפס הגדרות, אפס עלות, אפס Meta.</div>
+    </div>
+    <div class="step rec">
+      <div class="h"><span class="chip c-acc">מומלץ לשבוע הראשון</span> מספר הבדיקה החינמי של Meta</div>
+      <div>כש-Meta פותחים חשבון מפתח, הם נותנים <b>מספר וואטסאפ מוכן, בחינם</b>, שאפשר לחבר אליו עד <bdi>5</bdi> אנשים. מני (ואתה) מקבלים קוד בוואטסאפ ומאשרים, וזהו. בלי עסק, בלי מספר, בלי אימות.</div>
+      <div class="lede">מה צריך ממך: התחברות לפייסבוק שלך באתר המפתחים של Meta, כ-15 דקות. אני מוביל אותך שלב-שלב בכרום ועושה את כל השאר. מגבלה: Meta מגדירים אותו "לבדיקות", אז הוא גשר, לא הבית הקבוע.</div>
+    </div>
+    <div class="step">
+      <div class="h"><span class="chip c-acc">כשבא הלקוח השני</span> מספר קבוע לבוט</div>
+      <div>מספיק <b>כרטיס SIM מוכן-מראש בריטי</b> (כמה פאונד בכל סופר בלונדון), שמשתמשים בו פעם אחת לקבלת קוד. המספר הזה הופך לבוט של <b>כל</b> הלקוחות: לקוח חדש = שורה בטבלה, לא מספר חדש. נותנים לבוט שם תצוגה (למשל <span class="lt">GameYield Book</span>) ומוסיפים כרטיס אשראי לחיוב.</div>
+      <div class="lede">גם כאן אימות עסק לא חובה: עד <bdi>250</bdi> אנשים ביום שהבוט פונה אליהם ראשון, ומי שפונה לבוט בעצמו לא נספר בכלל.</div>
+    </div>
+  </div>
+  <p class="note" style="margin-top:12px"><b>תיקון למה שאמרתי קודם:</b> כתבתי ש-<bdi>1,000</bdi> תשובות בחודש חינם. זה כבר לא נכון. מ-<bdi>1/10/2026</bdi> Meta גובים על כל הודעה שהבוט שולח, גם תשובה. בהיקף של מני זה סנטים עד יורו או שניים בחודש (את המחיר המדויק לבריטניה עוד לא אימתתי). מספר הבדיקה חינמי לגמרי.</p>
+  <p class="lede">למה לא המספר של מני עצמו: זה מחייב אותו לעבור לוואטסאפ ביזנס, השיחות האישיות שלו מתערבבות עם הבוט, וזה לא משתכפל ללקוח הבא. גיבוי אם Meta תוקע: בוט טלגרם (אפס אימות, אבל מני צריך להתקין טלגרם).</p>
+</section>
+
+<section>
+  <h2>2. מה מני מקבל (שלב א)</h2>
+  <ol>
+    <li><b>ספר אנשים - דף הבית:</b> "<span class="lt">You'll get</span> / <span class="lt">You owe</span>" לפי מטבע, ורשימת אנשים עם יתרה בירוק/אדום ותגית "מאחר".</li>
+    <li><b>דף סוחר:</b> יתרה, ציר זמן של עסקאות, תשלומים והלוואות, וכפתור <span class="lt">Send statement</span>.</li>
+    <li><b>"<span class="lt">Tell me what happened</span>" בקול או בטקסט:</b> משפט אחד מתפרק לפריטים לפי סוחר. לפני שמירה - מסך אישור עם יתרה לפני ואחרי לכל אחד, מתג לכל פריט, ואז <span class="lt">Save all</span>. ביטול אפשרי <bdi>72</bdi> שעות. שם שלא מוכר - שואלים, לא מנחשים.</li>
+    <li><b>סגירת משחקים בסוף שבוע:</b> טבלה למשחק עם צילום, הדבקה או דיבור; הרווח מוצג לפני שמירה.</li>
+  </ol>
+  <p class="lede">המסכים עצמם כמו בדף האופציות: <a href="https://claude.ai/artifact/3FLPS1EbWjbx9gwxHtnzug">כיוונים 2 ו-5</a>.</p>
+</section>
+
+<section>
+  <h2>3. ההתקנה אצל מני - 3 צעדים</h2>
+  <ol>
+    <li>אתה שולח לו בוואטסאפ <b>קישור הזמנה אישי</b> (פעם אחת, תקף 7 ימים).</li>
+    <li>הוא פותח אותו בטלפון ובוחר סיסמה.</li>
+    <li>"<span class="lt">Share → Add to Home Screen</span>" (אייפון) או "<span class="lt">Install app</span>" (אנדרואיד). מעכשיו יש לו אייקון כמו אפליקציה, מחובר לשנה.</li>
+  </ol>
+  <p class="lede">אין חנות אפליקציות, אין אישור של אפל. עדכונים מגיעים אליו לבד.</p>
+</section>
+
+<section>
+  <h2>4. הנתונים של מני ביום הראשון</h2>
+  <ol>
+    <li>מני שולח מה שיש לו: גוגל שיט, אקסל, או אפילו צילום מסך.</li>
+    <li>אני ממיר את זה לרשימת סוחרים + יתרת פתיחה לכל אחד במטבע שלו + עסקאות פתוחות.</li>
+    <li>לפני שהוא מתחיל, <b>מני מאשר כל יתרה על המסך</b> ("ניר: <bdi>£290</bdi> - נכון?"). מה שלא נכון מתוקן, ורק אז נפתח.</li>
+  </ol>
+  <p class="lede">יתרות הפתיחה נשמרות כרשומה מסומנת "פתיחה", כך שתמיד רואים מאיפה הגיע כל מספר.</p>
+</section>
+
+<section>
+  <h2>5. שפה</h2>
+  <p>כל הטקסטים במסך יושבים בקובץ מילים אחד. היום אנגלית. כשתרצה עברית - מוסיפים קובץ מילים עברי ומחליפים הגדרה אחת, והמסך מתהפך לימין-לשמאל לבד. אותו דבר ללקוח עתידי שמדבר עברית מהיום הראשון.</p>
+</section>
+
+<section>
+  <h2>6. לקוח הבא - שכפול בכמה צעדים</h2>
+  <p>כל לקוח מקבל <b>עותק משלו</b> מאותו קוד בדיוק: שרת קטן ונתונים משלו, כך שתקלה או דליפה אצל אחד לא נוגעת באחר (זה מה שהוחלט בתוכנית המוצר מ-<bdi>13/11</bdi>). למני - שרת בלונדון.</p>
+  <p><b>פקודה אחת:</b> <code dir="ltr">new-customer.ps1 -Name meni -Region lhr -Lang en -Currency GBP</code></p>
+  <p>היא מקימה את השרת, הדיסק והסודות, מעלה את הגרסה, בודקת שהוא חי, מוסיפה את הלקוח לבוט ולרשימת המערכות, ומדפיסה את קישור ההזמנה. משם זה שלושת הצעדים של סעיף 3. עדכון גרסה לכל הלקוחות יחד - גם פקודה אחת.</p>
+  <div class="tbl"><table>
+    <tr><th>עלות ללקוח בחודש (הערכה)</th><th>סכום</th></tr>
+    <tr><td>שרת + דיסק</td><td class="n">€2-3</td></tr>
+    <tr><td>תמלול ופירוק (Groq, מסלול חינם שכבר בשימוש)</td><td class="n">€0</td></tr>
+    <tr><td>הודעות בוט וואטסאפ</td><td class="n">€0-2</td></tr>
+  </table></div>
+  <p class="lede">שים לב: מסלול החינם של Groq משותף לכל הלקוחות (כ-<bdi>2,000</bdi> תמלולים ביום). מספיק לעשרות לקוחות; מעבר לזה עוברים לתשלום של סנטים - וזה יעלה אליך לאישור לפני.</p>
+</section>
+
+<section>
+  <h2>7. אבטחה, גיבוי ושמירה</h2>
+  <ul>
+    <li>סיסמה מוצפנת, התחברות מוגבלת בקצב, קישור הזמנה חד-פעמי.</li>
+    <li><b>אין כפילויות:</b> כל הקלטה או הודעה נשמרת פעם אחת בלבד, גם אם נשלחה פעמיים (הבאג שהיה לבוטים דומים בהודו).</li>
+    <li>ההקלטות נמחקות מיד אחרי התמלול.</li>
+    <li>כל שינוי נרשם: מי, מתי, ממה (אפליקציה/וואטסאפ), לפני ואחרי.</li>
+    <li>גיבוי יומי של השרת + העתק לילי ל-Drive שלך, בתיקייה לכל לקוח.</li>
+    <li>שומר שבודק כל לילה שכל לקוח חי, שהגיבוי טרי ושהתמלול עובד - ומתריע בטלגרם של GameYield. ייבדק מול תקלה מכוונת לפני שסומכים עליו.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>8. סדר הבנייה</h2>
+  <div class="tbl"><table>
+    <tr><th>#</th><th>מה</th><th>גמור כש...</th></tr>
+    <tr><td class="n">1</td><td>שרת, התחברות, קישור הזמנה</td><td>נכנסים מקישור בטלפון ברוחב <bdi>375</bdi></td></tr>
+    <tr><td class="n">2</td><td>ייבוא נתוני מני + אישור יתרות</td><td>כל יתרה תואמת את הקובץ שלו</td></tr>
+    <tr><td class="n">3</td><td>ספר אנשים, דף סוחר, שלח חשבון</td><td>ההודעה לניר נפתחת בוואטסאפ עם המספרים הנכונים</td></tr>
+    <tr><td class="n">4</td><td>קול/טקסט → פירוק → אישור → ביטול</td><td>משפט עם 4 סוחרים נשמר כ-4 פריטים נכונים; שליחה כפולה לא מכפילה</td></tr>
+    <tr><td class="n">5</td><td>סגירת משחקים</td><td>רווח תואם חישוב ידני</td></tr>
+    <tr><td class="n">6</td><td>פקודת לקוח חדש + גיבוי + שומר</td><td>עותק בדיקה עולה מאפס בפקודה אחת; השומר מתריע על תקלה מכוונת</td></tr>
+    <tr><td class="n">7</td><td>בוט וואטסאפ על מספר הבדיקה</td><td>הודעה קולית ממני נשמרת אחרי <span class="lt">Save all</span></td></tr>
+  </table></div>
+  <p class="lede">1 עד 6 לא תלויים ב-Meta. מני יכול להתחיל לעבוד אחרי שלב 4.</p>
+</section>
+
+<section>
+  <h2>9. מה אני צריך ממך</h2>
+  <div class="dec">
+    <div class="q"><div class="t">א. לאשר את המפרט</div><div class="o">אפליקציה נפרדת, עותק לכל לקוח, מני בלונדון, אנגלית.</div></div>
+    <div class="q"><div class="t">ב. את הקובץ של מני</div><div class="o">מה שיש לו היום - שיט, אקסל או צילום. בלי זה שלב 2 לא מתחיל (השאר כן).</div></div>
+    <div class="q"><div class="t">ג. 15 דקות איתך ב-Meta, מתי שנוח</div><div class="o">רק להתחבר לפייסבוק שלך; אני מוביל את השאר בכרום. לא חוסם את שלבים 1-6.</div></div>
+    <div class="q"><div class="t">ד. אייפון או אנדרואיד אצל מני?</div><div class="o">משנה רק את הוראות ההתקנה שאני מכין לו.</div></div>
+  </div>
+</section>
+
+</div>
