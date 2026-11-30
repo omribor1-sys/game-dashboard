@@ -157,7 +157,7 @@ router.get('/', (req, res) => {
   try {
     const gamesFromTable = db.prepare(`
       SELECT id, name, date, uploaded_at, total_revenue, total_ticket_cost,
-        eli_cost, eli_paid, total_all_costs, net_profit, margin_percent, tickets_sold, completed, profit_team
+        eli_cost, eli_paid, total_all_costs, net_profit, margin_percent, tickets_sold, completed, profit_team, profit_split
       FROM games ORDER BY date DESC, uploaded_at DESC
     `).all();
 
@@ -440,6 +440,35 @@ router.put('/:id/eli-payment', (req, res) => {
   }
 });
 
+// PUT /api/games/:id/profit-split { team_a, team_b, revenue, cost, eli, tickets } - side A's amounts (EUR).
+// Side B gets the rest, so the two sides always add up to the game. Never touches the game's own amounts.
+router.put('/:id/profit-split', (req, res) => {
+  try {
+    const game = db.prepare('SELECT * FROM games WHERE id = ?').get(req.params.id);
+    if (!game) return res.status(404).json({ error: 'Game not found' });
+    const name = v => (typeof v === 'string' && v.trim() && v.trim().length <= 80 ? v.trim() : null);
+    const team_a = name(req.body.team_a), team_b = name(req.body.team_b);
+    if (!team_a || !team_b || team_a === team_b) return res.status(400).json({ error: 'Two different teams are required' });
+    const totals = { revenue: game.total_revenue, cost: game.total_ticket_cost, eli: game.eli_cost, tickets: game.tickets_sold };
+    const split = { team_a, team_b, base: {} };
+    for (const [k, t] of Object.entries(totals)) {
+      const v = req.body[k], max = round2(t || 0);
+      if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || round2(v) > max || (k === 'tickets' && !Number.isInteger(v))) {
+        return res.status(400).json({ error: `${k} must be between 0 and ${max}` });
+      }
+      split[k] = round2(v);
+      split.base[k] = max;
+    }
+    const value = JSON.stringify(split);
+    db.prepare('UPDATE games SET profit_split = ?, profit_team = NULL WHERE id = ?').run(value, game.id);
+    audit.log({ source: 'manual', action: 'UPDATE', table_name: 'games', record_id: game.id, field: 'profit_split', old_value: game.profit_split || game.profit_team, new_value: value });
+    res.json({ id: game.id, profit_team: null, profit_split: value });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // PUT /api/games/:id/profit-team { team } - club this game's profit is credited to; null clears it.
 // Grouping only: never touches any amount.
 router.put('/:id/profit-team', (req, res) => {
@@ -448,12 +477,12 @@ router.put('/:id/profit-team', (req, res) => {
     if (team !== null && (typeof team !== 'string' || !team.trim() || team.trim().length > 80)) {
       return res.status(400).json({ error: 'team must be a name (max 80 chars) or null' });
     }
-    const game = db.prepare('SELECT id, profit_team FROM games WHERE id = ?').get(req.params.id);
+    const game = db.prepare('SELECT id, profit_team, profit_split FROM games WHERE id = ?').get(req.params.id);
     if (!game) return res.status(404).json({ error: 'Game not found' });
     const value = team === null ? null : team.trim();
-    db.prepare('UPDATE games SET profit_team = ? WHERE id = ?').run(value, game.id);
-    audit.log({ source: 'manual', action: 'UPDATE', table_name: 'games', record_id: game.id, field: 'profit_team', old_value: game.profit_team, new_value: value });
-    res.json({ id: game.id, profit_team: value });
+    db.prepare('UPDATE games SET profit_team = ?, profit_split = NULL WHERE id = ?').run(value, game.id);
+    audit.log({ source: 'manual', action: 'UPDATE', table_name: 'games', record_id: game.id, field: 'profit_team', old_value: game.profit_split || game.profit_team, new_value: value });
+    res.json({ id: game.id, profit_team: value, profit_split: null });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: err.message });

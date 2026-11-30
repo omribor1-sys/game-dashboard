@@ -62,12 +62,44 @@ export function profitTeam(game) {
 
 const round2 = n => Math.round(n * 100) / 100;
 
+export function parseSplit(game) {
+  if (!game?.profit_split || homeTeam(game) !== OTHER) return null;
+  try { return JSON.parse(game.profit_split); } catch { return null; }
+}
+
+// The game's amounts moved since the split was entered (e.g. it was re-closed): ask Omri to re-check.
+export function splitIsStale(game) {
+  const s = parseSplit(game);
+  return !!s && [['revenue', 'total_revenue'], ['cost', 'total_ticket_cost'], ['eli', 'eli_cost'], ['tickets', 'tickets_sold']]
+    .some(([k, col]) => Math.abs((s.base?.[k] || 0) - (game[col] || 0)) > 0.01);
+}
+
+// A game bought on both sides becomes one part per side. Side B is the remainder, so the parts
+// always add up to the game. A side that got nothing at all is left out.
+export function splitParts(game) {
+  const s = parseSplit(game);
+  if (!s) return [{ team: profitTeam(game), game }];
+  const n = v => Number(v) || 0;
+  const part = (revenue, cost, eli, tickets, profit) => ({
+    ...game, total_revenue: round2(revenue), total_ticket_cost: round2(cost), eli_cost: round2(eli), tickets_sold: tickets,
+    net_profit: round2(profit), margin_percent: revenue > 0 ? round2((profit / revenue) * 100) : null,
+  });
+  const profitA = s.revenue - s.cost - s.eli;
+  const a = part(s.revenue, s.cost, s.eli, s.tickets, profitA);
+  const b = part(n(game.total_revenue) - s.revenue, n(game.total_ticket_cost) - s.cost, n(game.eli_cost) - s.eli,
+    n(game.tickets_sold) - s.tickets, n(game.net_profit) - profitA);
+  const parts = [{ team: s.team_a, game: a }, { team: s.team_b, game: b }]
+    .filter(p => p.game.total_revenue || p.game.total_ticket_cost || p.game.eli_cost || p.game.tickets_sold || p.game.net_profit);
+  return parts.length ? parts : [{ team: OTHER, game }];
+}
+
 export function profitByTeam(games) {
   const map = new Map();
   for (const g of games) {
-    const team = profitTeam(g);
-    if (!map.has(team)) map.set(team, []);
-    map.get(team).push(g);
+    for (const p of splitParts(g)) {
+      if (!map.has(p.team)) map.set(p.team, []);
+      map.get(p.team).push(p.game);
+    }
   }
   return [...map].map(([team, list]) => {
     const sum = k => round2(list.reduce((s, g) => s + (Number(g[k]) || 0), 0));

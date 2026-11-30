@@ -30,6 +30,8 @@ try { db.exec("ALTER TABLE games ADD COLUMN completed INTEGER DEFAULT 0"); } cat
 try { db.exec("ALTER TABLE games ADD COLUMN eli_paid REAL DEFAULT 0"); } catch (_) {}
 // Club a neutral-venue game is credited to in the per-team profit view (NULL = none chosen)
 try { db.exec("ALTER TABLE games ADD COLUMN profit_team TEXT"); } catch (_) {}
+// JSON: how much of a neutral game belongs to side A; side B always gets the rest.
+try { db.exec("ALTER TABLE games ADD COLUMN profit_split TEXT"); } catch (_) {}
 // Hot Games (curated high-demand fixtures) — persist across syncs; sync never touches these.
 try { db.exec("ALTER TABLE fixtures ADD COLUMN is_hot INTEGER DEFAULT 0"); } catch (_) {}
 try { db.exec("ALTER TABLE fixtures ADD COLUMN hot_reason TEXT"); } catch (_) {}

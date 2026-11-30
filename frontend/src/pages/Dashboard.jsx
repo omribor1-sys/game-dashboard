@@ -311,7 +311,7 @@ export default function Dashboard() {
           {perfView === 'team'
             ? <div style={{ marginBottom: 24 }}><TeamPerformancePanel
                 games={completedGames}
-                onAssign={(id, team) => setData(d => ({ ...d, games: d.games.map(g => (g.id === id ? { ...g, profit_team: team } : g)) }))}
+                onAssign={({ id, profit_team, profit_split }) => setData(d => ({ ...d, games: d.games.map(g => (g.id === id ? { ...g, profit_team, profit_split } : g)) }))}
               /></div>
             : <GamePerformancePanel games={completedGames} />}
         </>

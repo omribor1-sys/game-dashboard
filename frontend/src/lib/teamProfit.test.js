@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { homeTeam, profitTeam, gameTeams, profitByTeam, OTHER } from './teamProfit.js';
+import { homeTeam, profitTeam, gameTeams, profitByTeam, splitParts, splitIsStale, OTHER } from './teamProfit.js';
 const h = (name, date) => homeTeam({ name, date });
 
 // Home only: the same fixture belongs to whoever hosts it.
@@ -29,6 +29,24 @@ assert.deepStrictEqual(gameTeams({ name: 'Jay-Z London' }), []);
 assert.strictEqual(profitTeam({ name: semi }), OTHER);
 assert.strictEqual(profitTeam({ name: semi, profit_team: 'Leeds United' }), 'Leeds United');
 assert.strictEqual(profitTeam({ name: 'Arsenal vs Manchester City', profit_team: 'Manchester City' }), 'Arsenal');
+
+// Both sides bought: the parts add up to the game, and a side with nothing disappears.
+const base = { revenue: 800, cost: 390.1, eli: 10, tickets: 4 };
+const sg = (s, extra) => ({ name: semi, total_revenue: 800, total_ticket_cost: 390.1, eli_cost: 10, tickets_sold: 4, net_profit: 399.9,
+  profit_split: JSON.stringify({ team_a: 'Chelsea', team_b: 'Leeds United', base, ...s }), ...extra });
+let sp = splitParts(sg({ revenue: 500, cost: 200.05, eli: 10, tickets: 3 }));
+assert.deepStrictEqual(sp.map(p => [p.team, p.game.net_profit, p.game.total_revenue, p.game.total_ticket_cost, p.game.eli_cost, p.game.tickets_sold]),
+  [['Chelsea', 289.95, 500, 200.05, 10, 3], ['Leeds United', 109.95, 300, 190.05, 0, 1]]);
+sp = splitParts(sg({ revenue: 0, cost: 0, eli: 0, tickets: 0 }));
+assert.deepStrictEqual(sp.map(p => [p.team, p.game.net_profit]), [['Leeds United', 399.9]]);
+sp = splitParts(sg({ revenue: 800, cost: 390.1, eli: 10, tickets: 4 }));
+assert.deepStrictEqual(sp.map(p => [p.team, p.game.net_profit]), [['Chelsea', 399.9]]);
+sp = splitParts(sg({ revenue: 0, cost: 100, eli: 0, tickets: 0 })); // bought, sold nothing = a loss that must show
+assert.deepStrictEqual(sp.map(p => [p.team, p.game.net_profit]), [['Chelsea', -100], ['Leeds United', 499.9]]);
+assert.strictEqual(splitIsStale(sg({ revenue: 1, cost: 1, eli: 0, tickets: 1 })), false);
+assert.strictEqual(splitIsStale(sg({ revenue: 1, cost: 1, eli: 0, tickets: 1 }, { total_revenue: 900 })), true);
+assert.deepStrictEqual(splitParts(sg({}, { name: 'Arsenal vs Manchester City' })).map(p => p.team), ['Arsenal']); // home game never splits
+assert.strictEqual(splitParts({ name: semi, profit_split: '{bad' })[0].team, OTHER);
 
 // Totals reconcile, each game counted once.
 const t = profitByTeam([
