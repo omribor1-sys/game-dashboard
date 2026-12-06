@@ -89,6 +89,20 @@ app.post('/api/admin/check-emails', async (req, res) => {
   }
 });
 
+// Import watchdog - last result (GET) and an on-demand run (POST). The PC job reads GET to
+// confirm the watchdog itself still runs.
+app.get('/api/admin/import-health', (req, res) => {
+  const row = require('./database').prepare("SELECT value FROM settings WHERE key='import_health_last'").get();
+  const last = row ? JSON.parse(row.value) : null;
+  res.json({ last, age_hours: last ? Math.round((Date.now() - Date.parse(last.at)) / 36e5 * 10) / 10 : null });
+});
+app.post('/api/admin/import-health/run', async (req, res) => {
+  try {
+    const days = Math.min(Math.max(parseInt(req.query.days, 10) || 10, 1), 60);
+    res.json(await require('./services/import-health').checkImportHealth({ days, notify: req.query.notify !== 'false' }));
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
 // WhatsApp test endpoint
 app.post('/api/admin/test-whatsapp', async (req, res) => {
   try {
@@ -673,6 +687,12 @@ cron.schedule('45 7 * * *', async () => {
     console.error('[CRON] Integrity check failed:', e.message);
   }
 });
+
+// Import watchdog - 09:00 and 20:00 UTC, after the 08:00 import. Self-heals, alerts only on a problem.
+cron.schedule('0 9,20 * * *', async () => {
+  try { await require('./services/import-health').checkImportHealth(); }
+  catch (e) { console.error('[CRON] import-health failed:', e.message); }
+}, { timezone: 'UTC' });
 
 // Missing-costs check — every Sunday at 09:00 UTC (12:00 Israel)
 cron.schedule('0 9 * * 0', async () => {

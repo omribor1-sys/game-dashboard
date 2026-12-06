@@ -477,7 +477,11 @@ async function checkEmailsAndImport(options = {}) {
     // every such sale invisible to the importer forever. orderExists() is the dedup guard.
     const dateFilter = afterOverride ? ` after:${afterOverride}` : (ignoreRead || !afterDate) ? '' : ` after:${afterDate}`;
     const queries = [
-      `from:stubhub subject:"You sold your ticket"${dateFilter}`,
+      // "You sold your" - NOT "your ticket": Gmail subject search matches whole words, so
+      // "ticket" never matched the multi-ticket subject "You sold your tickets for ..." and
+      // every multi-ticket sale since ~2026-11-20 was silently skipped. import-health.js
+      // watches for this class of miss independently of this query.
+      `from:stubhub subject:"You sold your"${dateFilter}`,
       `from:footballticketnet${dateFilter}`,
       `from:noreply@stubhub.com${dateFilter}`,
       `from:ticombo.com subject:"Your tickets are sold"${dateFilter}`,
@@ -686,4 +690,4 @@ async function sendSummaryEmail(auth, stats, importedOrders) {
   }
 }
 
-module.exports = { checkEmailsAndImport, sendSummaryEmail, parseTicombo, parseFootballTicketNet, setSoldAt };
+module.exports = { checkEmailsAndImport, getOAuth2Client, getPlainText, _parseStubHub: parseStubHub, sendSummaryEmail, parseTicombo, parseFootballTicketNet, setSoldAt };
