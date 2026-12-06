@@ -119,6 +119,9 @@ function parseStubHub(subject, body) {
   try {
     // Only handle sale confirmations — not purchase confirmations or other emails
     if (!subject.match(/You sold your (?:ticket|tickets)/i)) return null;
+    // A reply/forward of a sale (support auto-replies keep the subject) carries no payment info:
+    // importing it made a EUR 0 order that then blocked the real one (288787208, 2026-12-05).
+    if (/^\s*(?:re|fwd?|aw|tr)\s*:/i.test(subject)) return null;
 
     // Game name base — from subject, strip " Tickets" suffix
     const gameMatch = subject.match(/You sold your (?:ticket|tickets) for (.+?)(?:\s+Tickets\b|\s+-\s+Order|$)/i);
@@ -187,6 +190,10 @@ function parseStubHub(subject, body) {
     // Buyer email
     const emailMatch = body.match(/([a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,})/);
     const buyer_email = emailMatch ? emailMatch[1] : null;
+
+    // No amount = not a sale we can read. Skip it: the import watchdog then reports the order as
+    // missing (loud) instead of a silent EUR 0 row that orderExists() would protect forever.
+    if (!order_number || !total_amount) return null;
 
     return {
       game_name, order_number, buyer_name, buyer_email,

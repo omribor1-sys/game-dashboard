@@ -10,3 +10,8 @@ assert.strictEqual(p.total_amount, 1047.2);
 assert.strictEqual(p.ticket_quantity, 2);
 assert.ok(/09\/12\/2026, 20:00/.test(p.game_datetime), p.game_datetime);
 console.log('stubhub multi-ticket ok');
+// Forwards / support replies keep the sale subject but have no payment: never an order.
+assert.strictEqual(parse('Fwd: ' + subject, body), null);
+assert.strictEqual(parse('Re: [#1578971] Fwd: ' + subject, body), null);
+assert.strictEqual(parse(subject, body.replace(/Payment Total[\s\S]*$/, '')), null);
+console.log('stubhub forward/no-amount ok');
