@@ -114,7 +114,20 @@ unread filter made every sale invisible — nothing imported for weeks. Dedup co
 | Updated | After every successful automated run |
 | Default | Set to deployment date on first install |
 
-The Gmail query becomes: `from:stubhub subject:"You sold" is:unread after:2026/05/31`
+The StubHub query is `from:stubhub subject:"You sold your" after:<watermark-7d>`.
+
+> ⚠️ **Gmail `subject:` matches whole words.** `subject:"You sold your ticket"` never matched
+> "You sold your tickets for ..." - every multi-ticket sale was skipped 2026-11-20..12-06 with no error.
+> Always check real subjects in Gmail before touching a query.
+
+## Import watchdog (since 2026-12-06)
+
+`services/import-health.js` - cron 09:00 + 20:00 UTC. Lists EVERY StubHub mail of the last 10 days
+(independent of the import queries), compares each sale's order number to the DB, re-runs the import
+if any is missing, then alerts Telegram + WhatsApp if still missing / unreadable / Gmail auth broken.
+- Last result: `GET /api/admin/import-health` (`age_hours` > 30 = the watchdog itself is dead;
+  the PC close-proposals job checks this daily).
+- Run now: `POST /api/admin/import-health/run?days=21` (add `&notify=false` to stay quiet).
 
 If the cron is missed for a day, the watermark stays at the last successful run date —
 so the next run catches up from where it left off. No emails are ever lost.

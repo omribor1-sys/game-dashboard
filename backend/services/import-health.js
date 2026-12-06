@@ -10,11 +10,23 @@
 const { google } = require('googleapis');
 const db = require('../database');
 
-const SALE_SUBJECT = /\byou sold\b|\bsold your\b|tickets? (?:have|has) (?:been )?sold|\bare sold\b/i;
-const ORDER_RE = /OrderID\s*#\s*(\d{6,12})|Order\s*(?:#|No\.?|number)\s*:?\s*(\d{6,12})/i;
+// Every channel the importer handles. `query` is deliberately broader than the importer's own
+// query (sender only); `sale` picks the sale mails; `order` reads the order number as the DB stores it.
+const SOURCES = [
+  { name: 'StubHub', query: 'from:stubhub',
+    sale: /\byou sold\b|\bsold your\b|tickets? (?:have|has) (?:been )?sold/i,
+    order: /OrderID\s*#\s*(\d{6,12})|Order\s*(?:#|No\.?|number)\s*:?\s*(\d{6,12})/i },
+  { name: 'FootballTicketNet', query: 'from:footballticketnet',
+    sale: /tickets? (?:have|has) been sold/i,
+    order: /Order\s*(?:ID)?\s*:?\s*(TK-\d{6,12})|Order\s+(?:ID\s+)?(\d{6,12})\b/i },
+  { name: 'Ticombo', query: 'from:ticombo.com',
+    sale: /tickets are sold/i,
+    order: /Order\s*#:\s*([A-Za-z0-9]{6,16})/i },
+];
+const SALE_SUBJECT = SOURCES[0].sale; // kept for the test
 
-function orderNumberOf(subject, body) {
-  const m = String(body || '').match(ORDER_RE) || String(subject || '').match(ORDER_RE);
+function orderNumberOf(subject, body, re = SOURCES[0].order) {
+  const m = String(subject || '').match(re) || String(body || '').match(re);
   return m ? (m[1] || m[2]) : null;
 }
 
@@ -22,29 +34,31 @@ function orderExists(n) {
   return !!db.prepare('SELECT 1 FROM orders WHERE order_number = ?').get(String(n));
 }
 
-// Every StubHub sale mail in the window -> { order, subject, date }. order = null means a sale
-// mail we cannot read (a format change) - that is reported, never ignored.
+// Every sale mail of every source in the window -> { source, order, subject, date }.
+// order = null means a sale mail we cannot read (a format change) - reported, never ignored.
 async function listSaleMails(days) {
   const { getOAuth2Client, getPlainText } = require('./gmail-importer');
   const gmail = google.gmail({ version: 'v1', auth: getOAuth2Client() });
-  const ids = [];
-  let pageToken;
-  do {
-    const r = await gmail.users.messages.list({ userId: 'me', q: `from:stubhub newer_than:${days}d`, maxResults: 100, pageToken });
-    ids.push(...(r.data.messages || []).map(m => m.id));
-    pageToken = r.data.nextPageToken;
-  } while (pageToken && ids.length < 2000);
   const out = [];
-  for (const id of ids) {
-    const meta = await gmail.users.messages.get({ userId: 'me', id, format: 'metadata', metadataHeaders: ['Subject'] });
-    const subject = (meta.data.payload.headers.find(h => h.name.toLowerCase() === 'subject') || {}).value || '';
-    if (!SALE_SUBJECT.test(subject) || /^\s*(re|fwd?):/i.test(subject)) continue;
-    let order = orderNumberOf(subject, '');
-    if (!order) {
-      const full = await gmail.users.messages.get({ userId: 'me', id, format: 'full' });
-      order = orderNumberOf(subject, getPlainText(full.data.payload));
+  for (const src of SOURCES) {
+    const ids = [];
+    let pageToken;
+    do {
+      const r = await gmail.users.messages.list({ userId: 'me', q: `${src.query} newer_than:${days}d`, maxResults: 100, pageToken });
+      ids.push(...(r.data.messages || []).map(m => m.id));
+      pageToken = r.data.nextPageToken;
+    } while (pageToken && ids.length < 2000);
+    for (const id of ids) {
+      const meta = await gmail.users.messages.get({ userId: 'me', id, format: 'metadata', metadataHeaders: ['Subject'] });
+      const subject = (meta.data.payload.headers.find(h => h.name.toLowerCase() === 'subject') || {}).value || '';
+      if (!src.sale.test(subject) || /^\s*(re|fwd?):/i.test(subject)) continue;
+      let order = orderNumberOf(subject, '', src.order);
+      if (!order) {
+        const full = await gmail.users.messages.get({ userId: 'me', id, format: 'full' });
+        order = orderNumberOf(subject, getPlainText(full.data.payload), src.order);
+      }
+      out.push({ source: src.name, order, subject, date: new Date(Number(meta.data.internalDate)).toISOString().slice(0, 10) });
     }
-    out.push({ order, subject, date: new Date(Number(meta.data.internalDate)).toISOString().slice(0, 10) });
   }
   return out;
 }
@@ -76,6 +90,7 @@ async function checkImportHealth({ days = 10, heal = true, notify = true } = {})
   try {
     let mails = await listSaleMails(days);
     result.sales = new Set(mails.map(m => m.order).filter(Boolean)).size;
+    result.by_source = Object.fromEntries(SOURCES.map(x => [x.name, mails.filter(m => m.source === x.name).length]));
     let missing = mails.filter(m => m.order && !orderExists(m.order));
     if (missing.length && heal) {
       const from = new Date(Date.now() - (days + 1) * 864e5);
@@ -93,20 +108,29 @@ async function checkImportHealth({ days = 10, heal = true, notify = true } = {})
     result.error = e.message;
   }
   save(result);
-  console.log('[import-health]', JSON.stringify({ ok: result.ok, sales: result.sales, healed: result.healed, missing: result.missing.length, unreadable: result.unreadable.length, error: result.error }));
-  if (notify && (result.healed || !result.ok)) await alert(formatAlert(result));
+  console.log('[import-health]', JSON.stringify({ ok: result.ok, sales: result.sales, by_source: result.by_source, healed: result.healed, missing: result.missing.length, unreadable: result.unreadable.length, error: result.error }));
+  if (notify && !result.ok) {
+    // hourly runs: the same problem alerts again only every 12h, a new one at once
+    const sig = result.error || [...result.missing.map(m => m.order), ...result.unreadable.map(m => m.subject)].sort().join(',');
+    const prev = db.prepare("SELECT value FROM settings WHERE key='import_health_alert'").get();
+    const p = prev ? JSON.parse(prev.value) : {};
+    if (p.sig !== sig || Date.now() - Date.parse(p.at || 0) > 12 * 36e5) {
+      await alert(formatAlert(result));
+      db.prepare('INSERT OR REPLACE INTO settings (key,value,updated_at) VALUES (?,?,CURRENT_TIMESTAMP)')
+        .run('import_health_alert', JSON.stringify({ sig, at: new Date().toISOString() }));
+    }
+  }
   return result;
 }
 
 function formatAlert(r) {
   if (r.error) return `🔴 GameYield import watchdog could not read Gmail: ${r.error}\nSales are NOT being checked until this is fixed.`;
   const lines = [];
-  if (r.healed) lines.push(`🟡 GameYield import watchdog: ${r.healed} StubHub sale(s) were missing from the dashboard and were imported now.`);
-  if (r.missing.length) lines.push(`🔴 ${r.missing.length} StubHub sale(s) are in Gmail but NOT in the dashboard (import ran, did not take them):`,
-    ...r.missing.slice(0, 15).map(m => `- ${m.order} (${m.date}) ${m.subject.slice(0, 70)}`));
-  if (r.unreadable.length) lines.push(`🔴 ${r.unreadable.length} StubHub sale email(s) with no readable order number - the email format may have changed:`,
-    ...r.unreadable.slice(0, 5).map(m => `- ${m.date} ${m.subject.slice(0, 70)}`));
+    if (r.missing.length) lines.push(`🔴 GameYield: ${r.missing.length} sale(s) are in Gmail but NOT in the dashboard (the import ran and did not take them):`,
+    ...r.missing.slice(0, 15).map(m => `- ${m.source} ${m.order} (${m.date}) ${m.subject.slice(0, 70)}`));
+  if (r.unreadable.length) lines.push(`🔴 GameYield: ${r.unreadable.length} sale email(s) with no readable order number - the email format may have changed:`,
+    ...r.unreadable.slice(0, 5).map(m => `- ${m.source} ${m.date} ${m.subject.slice(0, 70)}`));
   return lines.join('\n');
 }
 
-module.exports = { checkImportHealth, orderNumberOf, formatAlert, SALE_SUBJECT };
+module.exports = { checkImportHealth, orderNumberOf, formatAlert, SALE_SUBJECT, SOURCES };

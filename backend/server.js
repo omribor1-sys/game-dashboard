@@ -592,7 +592,16 @@ cron.schedule('0 8 * * *', async () => {
 
     // Import ALL sold orders, past games included: sales that land on match day would
     // otherwise never be imported (by 08:00 the next morning the game is already past).
-    const { stats, importedOrders } = await checkEmailsAndImport();
+    const { stats } = await checkEmailsAndImport();
+    // The hourly watchdog imports during the day, so the morning summary lists everything that
+    // entered the dashboard in the last 24h, not just what this run found.
+    const importedOrders = require('./database').prepare(`SELECT * FROM orders WHERE deleted_at IS NULL
+      AND created_at >= datetime('now','-24 hours') AND sales_channel IN ('StubHub','FootballTicketNet','Ticombo')`).all()
+      .map(o => {
+        const m = String(o.game_datetime || '').match(/(\d{1,2})\/(\d{1,2})\/(\d{4}),\s*(\d{1,2}):(\d{2})/);
+        return { ...o, game_date: m ? new Date(+m[3], +m[2] - 1, +m[1], +m[4], +m[5]) : null };
+      });
+    stats.imported = importedOrders.length;
 
     // Send notifications if there are new orders or no-date orders
     const hasNewOrNoDate = stats.imported > 0 || (importedOrders && importedOrders.some(o => !o.game_date));
@@ -688,8 +697,9 @@ cron.schedule('45 7 * * *', async () => {
   }
 });
 
-// Import watchdog - 09:00 and 20:00 UTC, after the 08:00 import. Self-heals, alerts only on a problem.
-cron.schedule('0 9,20 * * *', async () => {
+// Import watchdog - every hour at :20. Lists every sale mail of every source, imports what is
+// missing (so a sale reaches the dashboard within the hour, not next morning), alerts only on a problem.
+cron.schedule('20 * * * *', async () => {
   try { await require('./services/import-health').checkImportHealth(); }
   catch (e) { console.error('[CRON] import-health failed:', e.message); }
 }, { timezone: 'UTC' });
