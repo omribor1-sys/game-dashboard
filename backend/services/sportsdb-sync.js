@@ -16,7 +16,11 @@ const { sleep } = require('./football-data-client');
 const BASE = 'https://www.thesportsdb.com/api/v1/json/123';   // "123" = the public free key
 const REQUEST_SPACING_MS = 2500;        // their free tier allows ~30/min; stay well under
 const DAYS_BACK = 3;                    // catch results that landed after the last run
-const DAYS_AHEAD = 10;
+// 45, not 10: the FA Cup third round (when the big clubs enter) is drawn in early
+// December for early January, so a 10-day window left the cup tab empty for weeks.
+// Cost: ~49 days x 2 competitions x 2.5s spacing = ~4 minutes once a day, inside
+// the free tier's ~30/min.
+const DAYS_AHEAD = 45;
 
 // external_id is UNIQUE across sources. football-data ids are 6–7 digits, so lifting
 // TheSportsDB ids above 2e9 keeps the two spaces from ever colliding.
