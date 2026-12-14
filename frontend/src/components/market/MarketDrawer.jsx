@@ -127,18 +127,34 @@ export default function MarketDrawer() {
   const [error, setError] = useState(null);
   const closeRef = useRef(null);
 
+  // Data: refetch only when the game changes.
   useEffect(() => {
     if (fixtureId == null) return undefined;
     let live = true;
     setData(null); setError(null);
     fetch(`/api/intel/fixture/${fixtureId}`, { credentials: 'include' })
-      .then(r => (r.ok ? r.json() : r.json().then(b => Promise.reject(new Error(b.error || `HTTP ${r.status}`)))))
+      .then(async r => {
+        if (r.ok) return r.json();
+        let msg = `HTTP ${r.status}`;
+        try { const b = await r.json(); if (b && b.error) msg = b.error; } catch (_) { /* HTML error page */ }
+        throw new Error(msg);
+      })
       .then(d => { if (live) setData(d); })
       .catch(e => { if (live) setError(e.message); });
+    return () => { live = false; };
+  }, [fixtureId]);
+
+  // Keyboard + focus: Escape closes; focus goes to ✕ on open and back to the opener on close.
+  useEffect(() => {
+    if (fixtureId == null) return undefined;
+    const opener = document.activeElement;
     const onKey = (e) => { if (e.key === 'Escape') closeFixture(); };
     document.addEventListener('keydown', onKey);
     closeRef.current?.focus();
-    return () => { live = false; document.removeEventListener('keydown', onKey); };
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      if (opener && typeof opener.focus === 'function' && document.contains(opener)) opener.focus();
+    };
   }, [fixtureId, closeFixture]);
 
   if (fixtureId == null) return null;

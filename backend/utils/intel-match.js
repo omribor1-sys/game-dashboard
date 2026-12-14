@@ -16,8 +16,11 @@ function sidesOf(name) {
 }
 
 function sameGame(fixture, game) {
-  if (fixture.sh_event_id != null && game.stubhub_event_id != null
-      && String(fixture.sh_event_id) === String(game.stubhub_event_id)) return true;
+  // Both sides know their StubHub event: the ids decide, both ways. Two different events
+  // with the same clubs (hospitality, women's team) must not merge on the name.
+  if (fixture.sh_event_id != null && game.stubhub_event_id != null) {
+    return String(fixture.sh_event_id) === String(game.stubhub_event_id);
+  }
   const s = sidesOf(game.name);
   if (!s || !fixture.kickoff_utc || !game.event_date) return false;
   const dt = Math.abs(Date.parse(fixture.kickoff_utc) - Date.parse(game.event_date));
@@ -37,7 +40,10 @@ function intelGameForFixture(fixture, games) {
 function fixtureIndex(games, fixtures) {
   const out = new Map();
   for (const g of games || []) {
-    const f = (fixtures || []).find(fx => sameGame(fx, g));
+    const list = fixtures || [];
+    const f = list.find(fx => fx.sh_event_id != null && g.stubhub_event_id != null
+                         && String(fx.sh_event_id) === String(g.stubhub_event_id))
+      || list.find(fx => sameGame(fx, g));
     if (f) out.set(String(g.id), f.id);
   }
   return out;

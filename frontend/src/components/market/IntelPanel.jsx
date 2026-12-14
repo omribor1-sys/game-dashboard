@@ -32,7 +32,8 @@ export default function IntelPanel() {
           <div>
             <div className="ip-title">📡 Market Intelligence</div>
             <div className="ip-status">
-              {!o ? (overviewError ? <><span className="mk-dot bad" /> Dashboard API: {overviewError}</> : 'Loading…')
+              {overviewError && o ? <><span className="mk-dot bad" /> Refresh failed ({overviewError}) · showing data from {timeAgo(intel.checked_at)}</>
+                : !o ? (overviewError ? <><span className="mk-dot bad" /> Dashboard API: {overviewError}</> : 'Loading…')
                 : !intel.configured ? <><span className="mk-dot bad" /> Not connected yet (GY_INTEL_TOKEN missing)</>
                 : intel.ok ? <><span className="mk-dot ok" /> Radar live · {timeAgo(intel.checked_at)}</>
                 : <><span className="mk-dot bad" /> Radar unknown · {intel.error}</>}
@@ -117,7 +118,9 @@ export default function IntelPanel() {
                       <span className="ip-row-name"><span className={`ip-lvl-dot ip-level-${g.alertLevel}`} />{g.gameName}</span>
                       <span className="muted">{ACTION_LABEL[g.recommendedAction] || g.recommendedAction}</span>
                     </span>
-                    {g.fixture_id == null ? <span className="ip-row-sub muted">Not on the season board · opens Intelligence</span> : null}
+                    {g.fixture_id == null
+                      ? <span className="ip-row-sub muted">{o.match_ok ? 'Not on the season board · opens Intelligence' : 'Board link unknown right now · opens Intelligence'}</span>
+                      : null}
                   </button>
                 </li>
               ))}

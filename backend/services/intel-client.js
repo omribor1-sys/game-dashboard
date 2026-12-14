@@ -14,7 +14,10 @@ const TIMEOUT_MS = 8000;
 const cache = new Map();   // path → { at, value }
 
 function configured() { return !!process.env.GY_INTEL_TOKEN; }
-function publicUrl() { return BASE; }
+// Browser links. Separate from BASE so a private/internal server URL never ends up in a link.
+function publicUrl() {
+  return (process.env.GY_INTEL_PUBLIC_URL || 'https://gameyield-cloud.fly.dev').replace(/\/$/, '');
+}
 
 async function intelGet(path, { ttlMs = 60e3 } = {}) {
   if (!configured()) return { ok: false, data: null, error: 'GY_INTEL_TOKEN not set on game-dashboard' };

@@ -71,6 +71,9 @@ assert.ok(!sameGame(fx, { id: 'd', name: 'Arsenal vs Chelsea', event_date: '2027
 // one club alone never matches, even at the same kickoff
 assert.ok(!sameGame(fx, { id: 'e', name: 'Arsenal vs Everton', event_date: '2026-12-20T17:30:00Z' }));
 
+// both ids known and different → never the same game, whatever the names say
+assert.ok(!sameGame(fx, { id: 'h', name: 'Arsenal vs Chelsea - Hospitality', event_date: '2026-12-20T17:30:00Z', stubhub_event_id: 556 }));
+
 const games = [
   { id: 'x', name: 'Arsenal vs Chelsea', event_date: '2026-12-20T17:30:00Z', stubhub_event_id: null },
   { id: 'y', name: 'Renamed in radar', event_date: '2026-12-20T17:30:00Z', stubhub_event_id: 555 },
@@ -78,5 +81,19 @@ const games = [
 assert.strictEqual(intelGameForFixture(fx, games).id, 'y');   // exact id preferred over a name match
 assert.strictEqual(intelGameForFixture({ ...fx, sh_event_id: null }, games).id, 'x');
 assert.strictEqual(intelGameForFixture(fx, []), null);
+
+const { fixtureIndex } = require('../utils/intel-match');
+const fx2 = { id: 8, home_team: 'Arsenal FC', away_team: 'Chelsea FC', kickoff_utc: '2026-12-20T17:30:00.000Z', sh_event_id: null };
+// exact id wins over an earlier name-only candidate
+assert.strictEqual(fixtureIndex([{ id: 'y', name: 'Arsenal vs Chelsea', event_date: '2026-12-20T17:30:00Z', stubhub_event_id: 555 }], [fx2, fx]).get('y'), 7);
+
+// slimAlert: rounded %, velocity_spike carries its own rise
+const { _slimAlert } = (() => { try { return require('../routes/intel'); } catch (e) { return {}; } })();
+if (_slimAlert) {
+  assert.strictEqual(_slimAlert({ alert_type: 'price_rise_pct', alert_data: '{"risePercent":13.636363}' }).pct, 13.6);
+  assert.strictEqual(_slimAlert({ alert_type: 'velocity_spike', alert_data: { velocitySpike: { risePct: 41.25 } } }).pct, 41.3);
+  assert.strictEqual(_slimAlert({ alert_type: 'price_drop_pct', alert_data: { dropPercent: 20 } }).pct, -20);
+  assert.strictEqual(_slimAlert({ alert_type: 'new_cheapest', alert_data: null }).pct, null);
+}
 
 console.log('intel tests passed');

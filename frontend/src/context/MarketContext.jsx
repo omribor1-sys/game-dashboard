@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
 // One market layer for the whole app: the side panel (radar status, alerts, movers) and the
 // per-game drawer can be opened from any page — Dashboard, Fixtures, Orders.
@@ -38,11 +38,14 @@ export function MarketProvider({ children }) {
     });
   }, []);
 
-  const value = {
-    fixtureId, openFixture: setFixtureId, closeFixture: () => setFixtureId(null),
+  // Stable identities: the drawer's effects depend on closeFixture, and every fixture card
+  // reads this context, so a new object per 2-minute poll would refetch and re-render all.
+  const closeFixture = useCallback(() => setFixtureId(null), []);
+  const value = useMemo(() => ({
+    fixtureId, openFixture: setFixtureId, closeFixture,
     overview, overviewError, loadOverview,
     panelOpen, togglePanel,
-  };
+  }), [fixtureId, closeFixture, overview, overviewError, loadOverview, panelOpen, togglePanel]);
   return <MarketCtx.Provider value={value}>{children}</MarketCtx.Provider>;
 }
 
@@ -52,7 +55,17 @@ export function useMarket() {
   return v;
 }
 
-/** Red alerts + alerts in the last 24h: the number on the panel toggle. */
+/**
+ * True when something the badge would count is unreadable: the dashboard API, the radar,
+ * or its alert list. Then the toggle shows "!", never a silent 0.
+ */
+export function marketUnknown(overview, overviewError) {
+  if (overviewError) return true;
+  if (!overview || !overview.intel || !overview.intel.configured) return false;
+  return !overview.intel.ok || overview.alerts == null;
+}
+
+/** Alerts in the last 24h: the number on the panel toggle. */
 export function alertBadgeCount(overview, now = Date.now()) {
   if (!overview) return 0;
   const recent = (overview.alerts || []).filter(a => a.at && now - Date.parse(a.at) < 24 * 3600e3).length;

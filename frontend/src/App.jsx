@@ -13,7 +13,7 @@ import Login from './pages/Login';
 import ResetPassword from './pages/ResetPassword';
 import SeasonFixtures from './pages/SeasonFixtures';
 import Eli from './pages/Eli';
-import { MarketProvider, useMarket, alertBadgeCount } from './context/MarketContext';
+import { MarketProvider, useMarket, alertBadgeCount, marketUnknown } from './context/MarketContext';
 import IntelPanel from './components/market/IntelPanel';
 import MarketDrawer from './components/market/MarketDrawer';
 
@@ -176,16 +176,16 @@ function Sidebar({ open, onClose }) {
 // ── Market nav: panel toggle with the 24h alert count, and the radar's own site ──
 
 function MarketNav({ onClose }) {
-  const { panelOpen, togglePanel, overview } = useMarket();
+  const { panelOpen, togglePanel, overview, overviewError } = useMarket();
   const n = alertBadgeCount(overview);
-  const down = overview && overview.intel && overview.intel.configured && !overview.intel.ok;
+  const down = marketUnknown(overview, overviewError);
   return (
     <>
       <button type="button" className={`nav-item nav-button ${panelOpen ? 'active' : ''}`}
               onClick={() => { togglePanel(); onClose(); }} aria-pressed={panelOpen}>
         <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>
         Prices &amp; Alerts
-        {down ? <span className="nav-badge nav-badge-down" title={overview.intel.error}>!</span>
+        {down ? <span className="nav-badge nav-badge-down" title="Prices or alerts could not be read right now">!</span>
           : n > 0 ? <span className="nav-badge" title={`${n} alerts in the last 24h`}>{n}</span> : null}
       </button>
       <a className="nav-item" href={(overview && overview.intel && overview.intel.url) || 'https://gameyield-cloud.fly.dev'}
@@ -198,12 +198,13 @@ function MarketNav({ onClose }) {
 }
 
 function MarketToggle() {
-  const { panelOpen, togglePanel, overview } = useMarket();
+  const { panelOpen, togglePanel, overview, overviewError } = useMarket();
   if (panelOpen) return null;
   const n = alertBadgeCount(overview);
+  const down = marketUnknown(overview, overviewError);
   return (
     <button className="market-toggle" onClick={() => togglePanel(true)} aria-label="Show prices and alerts panel">
-      📡 Prices &amp; Alerts{n > 0 ? <span className="nav-badge">{n}</span> : null}
+      📡 Prices &amp; Alerts{down ? <span className="nav-badge nav-badge-down">!</span> : n > 0 ? <span className="nav-badge">{n}</span> : null}
     </button>
   );
 }

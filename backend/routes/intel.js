@@ -21,6 +21,15 @@ const router = express.Router();
 
 const parseJson = (v) => { if (v && typeof v === 'string') { try { return JSON.parse(v); } catch (_) { return null; } } return v || null; };
 
+/** Signed % an alert carries, as the radar's own digest reads it (alerts/digest.ts pctOf). */
+function pctOf(type, d) {
+  const r1 = (v) => Math.round(v * 10) / 10;
+  if (type === 'price_drop_pct' && typeof d.dropPercent === 'number') return -r1(d.dropPercent);
+  if (type === 'price_rise_pct' && typeof d.risePercent === 'number') return r1(d.risePercent);
+  if (type === 'velocity_spike' && typeof d.velocitySpike?.risePct === 'number') return r1(d.velocitySpike.risePct);
+  return null;
+}
+
 /** Short, readable alert row. alert_data is the radar's AlertContext (string or object). */
 function slimAlert(a, fixtureId) {
   const d = parseJson(a.alert_data) || {};
@@ -37,7 +46,7 @@ function slimAlert(a, fixtureId) {
     price: snap.cheapest_price ?? null,
     prev_price: prev.cheapest_price ?? null,
     listings: snap.listing_count ?? null,
-    pct: d.risePercent != null ? d.risePercent : d.dropPercent != null ? -d.dropPercent : null,
+    pct: pctOf(a.alert_type, d),
     fixture_id: fixtureId ?? null,
   };
 }
@@ -67,7 +76,8 @@ router.get('/overview', async (req, res) => {
            sh_change_pct, sh_change_days, sh_checked_at
     FROM fixtures
     WHERE kickoff_utc > ? AND sh_change_pct IS NOT NULL AND COALESCE(sh_tickets,0) >= 20
-    ORDER BY ABS(sh_change_pct) DESC LIMIT 8`).all(new Date().toISOString())
+      AND sh_checked_at > ?   -- a fixture StubHub stopped updating is not a current move
+    ORDER BY ABS(sh_change_pct) DESC LIMIT 8`).all(new Date().toISOString(), new Date(Date.now() - 18 * 3600e3).toISOString())
     .map(r => ({ ...r, kickoff_local: toUkLocalString(r.kickoff_utc) }));
 
   res.json({
@@ -79,6 +89,8 @@ router.get('/overview', async (req, res) => {
       checked_at: new Date().toISOString(),
     },
     levels: kpis.ok ? kpis.data.global : null,
+    // match_ok false = we could not read the radar's game list, so "not on the board" is unknown
+    match_ok: games.ok,
     tracked: kpis.ok ? kpis.data.games.map(g => ({ ...g, fixture_id: fid(g.gameId) })) : null,
     alerts: alerts.ok ? alerts.data.map(a => slimAlert(a, fid(a.game_id))) : null,
     alerts_error: alerts.ok ? null : alerts.error,
