@@ -219,7 +219,17 @@ router.get('/', (req, res) => {
     `SELECT * FROM fixtures ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY kickoff_utc`
   ).all(...params);
   const idx = profitIndex();
-  res.json(rows.map(r => enrich(r, idx)));
+  // 14-day StubHub from-price per upcoming game, so every card shows its trend line (not
+  // only the HOT tab). Past games skip it: their market is over.
+  const series = db.prepare(`SELECT obs_at, min_price FROM stubhub_price_log
+                             WHERE event_id=? AND obs_at >= ? ORDER BY obs_at`);
+  const since = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 13);
+  const nowIso = new Date().toISOString();
+  res.json(rows.map(r => ({
+    ...enrich(r, idx),
+    sh_series: r.sh_event_id && r.kickoff_utc > nowIso
+      ? series.all(r.sh_event_id, since).map(o => [o.obs_at, o.min_price]) : [],
+  })));
 });
 
 // POST /api/fixtures/sync-cups  → TheSportsDB competitions (Carabao Cup, Europa League)

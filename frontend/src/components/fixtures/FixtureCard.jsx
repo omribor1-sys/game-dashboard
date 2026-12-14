@@ -1,5 +1,7 @@
 import { money } from '../../lib/currency';
 import { googleCalendarUrl } from './calendarLinks';
+import { useMarket } from '../../context/MarketContext';
+import { pctText, pctClass } from '../../lib/market';
 
 const TICKET_LABEL = {
   unknown: 'Unknown',
@@ -60,6 +62,7 @@ function Crest({ url, tla }) {
 }
 
 export default function FixtureCard({ fx, trackedTeamIds, onEdit }) {
+  const { openFixture } = useMarket();
   const homeTracked = trackedTeamIds.has(fx.home_team_id);
   const awayTracked = trackedTeamIds.has(fx.away_team_id);
   const isTracked = homeTracked || awayTracked;
@@ -166,8 +169,14 @@ export default function FixtureCard({ fx, trackedTeamIds, onEdit }) {
                title={`Cheapest ticket on StubHub, before fees${fx.sh_tickets != null ? ` · ${fx.sh_tickets} listed` : ''}`}>
               🎫 StubHub from <strong>{money(fx.sh_min_price, { digits: 0 })}</strong>
             </a>
-            <Sparkline points={fx.sh_series} />
-            {fx.sh_insight ? <span className={up ? 'sh-up' : 'sh-down'}>{fx.sh_insight}</span> : null}
+            <button type="button" className="sh-trend-btn" onClick={() => openFixture(fx.id)}
+                    title="Open price history, trend and Intelligence for this game">
+              <Sparkline points={fx.sh_series} />
+              {fx.sh_change_pct != null
+                ? <span className={`sh-chip ${pctClass(fx.sh_change_pct)}`}>{pctText(fx.sh_change_pct)}{fx.sh_change_days ? ` · ${fx.sh_change_days}d` : ''}</span>
+                : <span className="sh-chip mk-flat">trend</span>}
+            </button>
+            {fx.sh_insight && /stock/.test(fx.sh_insight) ? <span className={up ? 'sh-up' : 'sh-down'}>{fx.sh_insight.split(' · ').filter(x => /stock/.test(x)).join(' · ')}</span> : null}
             {ageH > 24 ? <span className="sh-stale">as of {new Date(fx.sh_checked_at).toLocaleDateString('en-GB')}</span> : null}
           </div>
         );
@@ -202,6 +211,7 @@ export default function FixtureCard({ fx, trackedTeamIds, onEdit }) {
           {fx.tickets_onsale_at && (
             <button className="btn btn-ghost btn-sm" onClick={() => openCalendar('tickets')} title="Add ticket purchase reminder to calendar">🎟️ Tickets</button>
           )}
+          <button className="btn btn-ghost btn-sm" onClick={() => openFixture(fx.id)} title="Price history, trend and Intelligence">📊 Market</button>
           <button className="btn btn-ghost btn-sm" onClick={() => onEdit(fx)} title="Edit fixture">✎ Edit</button>
         </div>
       </div>
