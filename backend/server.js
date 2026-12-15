@@ -43,6 +43,8 @@ const { inventoryRouter, ordersRouter } = require('./routes/inventory');
 app.use('/api/inventory', inventoryRouter);
 app.use('/api/orders',    ordersRouter);
 app.use('/api/fixtures', require('./routes/fixtures'));
+// GameYield Intelligence (market radar) inside the dashboard: read-only, server-to-server.
+app.use('/api/intel', require('./routes/intel'));
 
 // ── Display FX: Bank of Israel representative rates (שער יציג) ──────────────
 // Stored amounts are EUR; the UI only converts what it shows. Cached 1h; a stale

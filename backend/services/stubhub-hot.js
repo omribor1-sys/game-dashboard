@@ -308,7 +308,9 @@ async function detectStubhubHot() {
       const row = { name: j.e.name, kickoff_utc: j.e.kickoff_utc, from: j.e.min_price, change_pct: pct, reason, url: j.e.url };
       if (!j.fx) { summary.unmatched_jumps.push(row); continue; }
       // Manual and odds flags stay as they are; the price columns still show the jump.
-      if (setHot.run(tierOf(pct), reason, pct, j.fx.id).changes)   // hot_score keeps the sign: <0 = drop summary.marked++;
+      // hot_score keeps the sign: <0 = drop. (The increment used to sit inside this comment,
+      // so marked stayed 0 and hot[] only listed newly-marked games.)
+      if (setHot.run(tierOf(pct), reason, pct, j.fx.id).changes) summary.marked++;
       summary.hot.push(row);
     }
   }
