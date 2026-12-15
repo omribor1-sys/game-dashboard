@@ -3,6 +3,7 @@ import { money } from '../../lib/currency';
 import { pctText, pctClass, timeAgo, ALERT_LABEL, ACTION_LABEL } from '../../lib/market';
 import { useMarket } from '../../context/MarketContext';
 import PriceChart from './PriceChart';
+import DaysTable from './DaysTable';
 
 const eur0 = (n) => money(n, { digits: 0 });
 
@@ -84,11 +85,7 @@ function IntelSection({ intel }) {
               {ch.stubhub?.listings != null ? ` · ${ch.stubhub.listings} listed` : ''}
               {ch.stubhub?.changePct6h != null ? <span className={pctClass(ch.stubhub.changePct6h, 5)}> · {pctText(ch.stubhub.changePct6h)} 6h</span> : null}
             </Channel>
-            <Channel name="tixdata" ch={ch.tixdata}>
-              {ch.tixdata?.avgSaleEur != null ? <>Avg sale <strong>{eur0(ch.tixdata.avgSaleEur)}</strong></> : 'Avg sale unknown'}
-              {ch.tixdata?.sales24h != null ? ` · ${ch.tixdata.sales24h} sold 24h` : ''}
-              {ch.tixdata?.availableTickets != null ? ` · ${ch.tixdata.availableTickets} available` : ''}
-            </Channel>
+            {/* tixdata deliberately not shown: Omri dropped it (2026-12-15), its feed died 2026-09-09. */}
             <Channel name="LiveFootballTickets" ch={ch.lft}>
               {ch.lft?.floorEur != null ? <>Floor <strong>{eur0(ch.lft.floorEur)}</strong></> : 'Floor unknown'}
               {ch.lft?.premiumPct != null ? ` · ${ch.lft.premiumPct > 0 ? '+' : ''}${ch.lft.premiumPct}% vs StubHub` : ''}
@@ -101,6 +98,9 @@ function IntelSection({ intel }) {
           </div>
         </>
       ) : <div className="mk-unknown">Market card unknown · {intel.card_error}</div>}
+
+      <h4>Market by day</h4>
+      {intel.days == null ? <div className="mk-unknown">Unknown · {intel.days_error}</div> : <DaysTable data={intel.days} />}
 
       <h4>Alerts for this game</h4>
       {intel.alerts == null ? <div className="mk-unknown">Unknown · {intel.alerts_error}</div>

@@ -130,9 +130,12 @@ router.get('/fixture/:id', async (req, res) => {
   // events, "sold" that is not a sale, phantom ~100% swings from mixing per-ticket and
   // per-transaction prices). The chart uses this app's own StubHub log instead. Add them
   // back once the radar's Phase 2 rebuild lands.
-  const [card, alerts] = await Promise.all([
+  const [card, alerts, days] = await Promise.all([
     intelGet(`/api/games/${id}/market-card`),
     intelGet(`/api/market/alerts?gameId=${id}&limit=10`),
+    // game_day: one row per 24h before kickoff, from the radar's listing ledger (sh_scrapes)
+    // and real sales. The clean series, unlike the price_snapshots inference.
+    intelGet(`/api/market/game/${id}/days`),
   ]);
   res.json({
     ...base,
@@ -141,6 +144,7 @@ router.get('/fixture/:id', async (req, res) => {
       game_url: `${publicUrl()}/game.html?id=${id}`,
       card: card.ok ? card.data : null, card_error: card.error,
       alerts: alerts.ok ? alerts.data.map(a => slimAlert(a, fx.id)) : null, alerts_error: alerts.error,
+      days: days.ok ? days.data : null, days_error: days.error,
     },
   });
 });
