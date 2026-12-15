@@ -1,5 +1,6 @@
 import { money } from '../../lib/currency';
-import { pctText, pctClass, timeAgo, ALERT_LABEL, ACTION_LABEL } from '../../lib/market';
+import { pctText, pctClass, timeAgo, ACTION_LABEL, isWatch } from '../../lib/market';
+import AlertBadge from './AlertBadge';
 import { useMarket } from '../../context/MarketContext';
 
 const LEVEL_LABEL = { red: 'Red', orange: 'Orange', yellow: 'Yellow' };
@@ -69,9 +70,9 @@ export default function IntelPanel() {
               <ul className="ip-list">
                 {o.alerts.slice(0, 12).map(a => (
                   <li key={a.id}>
-                    <button className="ip-row" onClick={() => open(a.fixture_id, `${intel.url}/game.html?id=${encodeURIComponent(a.game_id)}`)}>
+                    <button className={`ip-row${isWatch(a.pct) ? ' is-watch' : ''}`} onClick={() => open(a.fixture_id, `${intel.url}/game.html?id=${encodeURIComponent(a.game_id)}`)}>
                       <span className="ip-row-top">
-                        <span>{ALERT_LABEL[a.type] || a.type}</span>
+                        <AlertBadge type={a.type} pct={a.pct} signals={a.signals} />
                         <span className="muted">{timeAgo(a.at)}</span>
                       </span>
                       <span className="ip-row-name">{a.game_name}</span>
@@ -79,7 +80,7 @@ export default function IntelPanel() {
                         {a.price != null ? money(a.price, { digits: 0 }) : ''}
                         {a.prev_price != null && a.price != null ? <span className="muted"> (was {money(a.prev_price, { digits: 0 })})</span> : null}
                         {a.pct != null ? <span className={pctClass(a.pct, 1)}> {pctText(a.pct)}</span> : null}
-                        {a.rule ? <span className="muted"> · {a.rule}</span> : null}
+                        {a.rules?.length ? <span className="muted"> · {a.rules.join(', ')}</span> : a.rule ? <span className="muted"> · {a.rule}</span> : null}
                       </span>
                     </button>
                   </li>
@@ -93,10 +94,10 @@ export default function IntelPanel() {
             <ul className="ip-list">
               {o.movers.map(m => (
                 <li key={m.id}>
-                  <button className="ip-row" onClick={() => open(m.id)}>
+                  <button className={`ip-row${isWatch(m.sh_change_pct) ? ' is-watch' : ''}`} onClick={() => open(m.id)}>
                     <span className="ip-row-top">
                       <span className="ip-row-name">{m.home_team} vs {m.away_team}</span>
-                      <span className={`ip-pct ${pctClass(m.sh_change_pct)}`}>{pctText(m.sh_change_pct)}</span>
+                      <span className={`ip-pct ${pctClass(m.sh_change_pct)}`}>{isWatch(m.sh_change_pct) ? '👁 ' : ''}{pctText(m.sh_change_pct)}</span>
                     </span>
                     <span className="ip-row-sub muted">
                       {(m.kickoff_local || '').split(',').slice(0, 2).join(',')} · from {money(m.sh_min_price, { digits: 0 })} · {m.sh_tickets} listed

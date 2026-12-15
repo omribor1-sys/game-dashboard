@@ -5,7 +5,7 @@ export function pctText(p) {
   return `${p > 0 ? '▲' : p < 0 ? '▼' : ''} ${p > 0 ? '+' : ''}${p}%`;
 }
 
-// Price up = red, down = green: same colours as the fixture card's StubHub line.
+// Omri sells, so a rising price is good news: up = green, down = red (everywhere).
 export function pctClass(p, quietUnder = 10) {
   if (p == null) return 'mk-flat';
   if (Math.abs(p) < quietUnder) return 'mk-flat';
@@ -23,16 +23,22 @@ export function timeAgo(iso, now = Date.now()) {
   return `${Math.round(h / 24)}d ago`;
 }
 
-export const ALERT_LABEL = {
-  price_drop_pct: '📉 Price drop',
-  price_below_threshold: '🎯 Below target',
-  price_rise_pct: '📈 Price rise',
-  price_above_threshold: '🚀 Above target',
-  new_cheapest: '🆕 New cheapest',
-  inventory_depletion: '🔥 Stock draining',
-  my_listing_missing: '⚠️ My listing gone',
-  velocity_spike: '🚨 Price spike',
+// icon + words + direction (drives the badge colour). "up" = good for a seller.
+export const ALERT_META = {
+  price_rise_pct:        { icon: '▲', label: 'Price rise',      dir: 'up' },
+  velocity_spike:        { icon: '⚡', label: 'Sharp rise',      dir: 'up' },
+  price_above_threshold: { icon: '▲', label: 'Above target',    dir: 'up' },
+  inventory_depletion:   { icon: '🔥', label: 'Stock draining',  dir: 'up' },
+  price_drop_pct:        { icon: '▼', label: 'Price drop',      dir: 'down' },
+  price_below_threshold: { icon: '▼', label: 'Below target',    dir: 'down' },
+  new_cheapest:          { icon: '▼', label: 'New cheapest',    dir: 'down' },
+  my_listing_missing:    { icon: '⚠', label: 'My listing gone', dir: 'warn' },
 };
+export const ALERT_LABEL = Object.fromEntries(Object.entries(ALERT_META).map(([k, m]) => [k, `${m.icon} ${m.label}`]));
+
+/** A move this big deserves a look ("watch"), whatever the direction. */
+export const WATCH_PCT = 25;
+export const isWatch = (p) => p != null && Math.abs(p) >= WATCH_PCT;
 
 export const ACTION_LABEL = { raise: 'Raise price', hold: 'Hold', sell: 'Sell now', none: 'No call' };
 

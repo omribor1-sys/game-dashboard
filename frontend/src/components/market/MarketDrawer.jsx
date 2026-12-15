@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { money } from '../../lib/currency';
-import { pctText, pctClass, timeAgo, ALERT_LABEL, ACTION_LABEL } from '../../lib/market';
+import { pctText, pctClass, timeAgo, ACTION_LABEL } from '../../lib/market';
+import AlertBadge from './AlertBadge';
 import { useMarket } from '../../context/MarketContext';
 import PriceChart from './PriceChart';
 import DaysTable from './DaysTable';
@@ -109,7 +110,7 @@ function IntelSection({ intel }) {
           <ul className="mk-list">
             {intel.alerts.map(a => (
               <li key={a.id}>
-                <span>{ALERT_LABEL[a.type] || a.type}</span>
+                <AlertBadge type={a.type} pct={a.pct} signals={a.signals} />
                 <span className="mk-list-mid">{a.price != null ? eur0(a.price) : ''}{a.pct != null ? <span className={pctClass(a.pct, 1)}> {pctText(a.pct)}</span> : null}{a.rule ? <span className="muted"> · {a.rule}</span> : null}</span>
                 <span className="muted">{timeAgo(a.at)}</span>
               </li>

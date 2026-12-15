@@ -88,12 +88,37 @@ const fx2 = { id: 8, home_team: 'Arsenal FC', away_team: 'Chelsea FC', kickoff_u
 assert.strictEqual(fixtureIndex([{ id: 'y', name: 'Arsenal vs Chelsea', event_date: '2026-12-20T17:30:00Z', stubhub_event_id: 555 }], [fx2, fx]).get('y'), 7);
 
 // slimAlert: rounded %, velocity_spike carries its own rise
-const { _slimAlert } = (() => { try { return require('../routes/intel'); } catch (e) { return {}; } })();
+const { _slimAlert, _groupAlerts, _isPast } = (() => { try { return require('../routes/intel'); } catch (e) { return {}; } })();
 if (_slimAlert) {
   assert.strictEqual(_slimAlert({ alert_type: 'price_rise_pct', alert_data: '{"risePercent":13.636363}' }).pct, 13.6);
   assert.strictEqual(_slimAlert({ alert_type: 'velocity_spike', alert_data: { velocitySpike: { risePct: 41.25 } } }).pct, 41.3);
   assert.strictEqual(_slimAlert({ alert_type: 'price_drop_pct', alert_data: { dropPercent: 20 } }).pct, -20);
   assert.strictEqual(_slimAlert({ alert_type: 'new_cheapest', alert_data: null }).pct, null);
+  // a spike's "was" is its window-start price, so €45 +60.7% reads "was €28", not "was €45"
+  const sp = _slimAlert({ alert_type: 'velocity_spike', alert_data: { snapshot: { cheapest_price: 45 }, previousSnapshot: { cheapest_price: 45 }, velocitySpike: { risePct: 60.7, priceAtWindowStart: 28 } } });
+  assert.strictEqual(sp.prev_price, 28);
+
+  // one move, three rules -> one row, strongest kept, 3 signals
+  const g = _groupAlerts([
+    { id: 1, game_id: 'L', type: 'price_rise_pct', at: '2026-12-13T10:00Z', pct: 40, rule: 'Shortside Lower x2' },
+    { id: 2, game_id: 'L', type: 'velocity_spike', at: '2026-12-13T09:00Z', pct: 41, rule: 'All sections' },
+    { id: 3, game_id: 'L', type: 'price_rise_pct', at: '2026-12-13T08:00Z', pct: 40, rule: 'All sections' },
+    { id: 4, game_id: 'L', type: 'price_drop_pct', at: '2026-12-13T07:00Z', pct: -20, rule: 'All sections' },
+    { id: 5, game_id: 'A', type: 'price_rise_pct', at: '2026-12-13T07:00Z', pct: 18, rule: 'All sections' },
+  ]);
+  assert.strictEqual(g.length, 3);
+  assert.strictEqual(g[0].signals, 3);
+  assert.strictEqual(g[0].pct, 41);
+  assert.strictEqual(g[0].type, 'velocity_spike');
+  assert.deepStrictEqual(g[0].rules, ['Shortside Lower x2', 'All sections']);
+  assert.strictEqual(g[1].pct, -20);
+
+  const now = Date.parse('2026-12-15T12:00:00Z');
+  assert.strictEqual(_isPast('2026-12-14T19:00:00Z', now), true);
+  assert.strictEqual(_isPast('2026-12-16T19:00:00Z', now), false);
+  assert.strictEqual(_isPast(null, now), false);   // unknown date is kept, never hidden on a guess
+} else {
+  throw new Error('routes/intel failed to load');
 }
 
 console.log('intel tests passed');

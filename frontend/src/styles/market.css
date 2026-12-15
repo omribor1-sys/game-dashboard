@@ -1,15 +1,20 @@
 /* ── Market layer: side panel (IntelPanel), per-game drawer (MarketDrawer), card trend chip ── */
 
-:root { --panel-w: 340px; --up: #dc2626; --down: #16a34a; }
+:root {
+  --panel-w: 340px;
+  --good: #16a34a; --bad: #dc2626;
+  /* price direction: Omri sells, so up = green, down = red */
+  --up: var(--good); --down: var(--bad);
+}
 
 .mk-up { color: var(--up); font-weight: 600; }
 .mk-down { color: var(--down); font-weight: 600; }
 .mk-flat { color: var(--text-muted); }
 
 .mk-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: middle; background: #94a3b8; }
-.mk-dot.ok { background: var(--down); }
+.mk-dot.ok { background: var(--good); }
 .mk-dot.warn { background: var(--amber); }
-.mk-dot.bad { background: var(--up); }
+.mk-dot.bad { background: var(--bad); }
 .mk-unknown { color: var(--red); font-size: 12.5px; }
 .mk-link { color: #2563eb; font-size: 12.5px; }
 .mk-link:hover { text-decoration: underline; }
@@ -62,7 +67,7 @@
 .ip-level { border: 1px solid var(--border); border-radius: 8px; padding: 6px 4px; text-align: center; }
 .ip-level strong { display: block; font-size: 17px; line-height: 1.2; }
 .ip-level span { font-size: 11px; color: var(--text-muted); }
-.ip-level-red strong { color: var(--up); }
+.ip-level-red strong { color: var(--bad); }
 .ip-level-orange strong { color: #ea580c; }
 .ip-level-yellow strong { color: #ca8a04; }
 
@@ -81,7 +86,7 @@
 .ip-row-sub { font-size: 12px; }
 .ip-pct { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ip-lvl-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: #cbd5e1; vertical-align: middle; }
-.ip-lvl-dot.ip-level-red { background: var(--up); }
+.ip-lvl-dot.ip-level-red { background: var(--bad); }
 .ip-lvl-dot.ip-level-orange { background: #ea580c; }
 .ip-lvl-dot.ip-level-yellow { background: #ca8a04; }
 
@@ -119,8 +124,8 @@
 .mk-price { font-size: 30px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .mk-stale { color: var(--amber); font-weight: 600; }
 .mk-verdict { padding: 6px 10px; border-radius: 8px; font-size: 13px; font-weight: 600; max-width: 260px; }
-.mk-verdict-up { background: var(--red-light); color: var(--up); }
-.mk-verdict-down { background: var(--green-light); color: var(--down); }
+.mk-verdict-up { background: var(--green-light); color: var(--up); }
+.mk-verdict-down { background: var(--red-light); color: var(--down); }
 .mk-verdict-flat, .mk-verdict-unknown { background: #f1f5f9; color: var(--text-muted); }
 
 .mk-chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 14px 0; }
@@ -138,7 +143,7 @@
 .mk-reco-action { font-weight: 800; font-size: 15px; }
 .mk-reco ul { margin: 4px 0 0 18px; font-size: 12.5px; }
 .mk-reco-caveat { font-size: 12px; color: var(--amber); margin-top: 4px; }
-.mk-reco-raise { background: var(--red-light); }
+.mk-reco-raise { background: var(--green-light); }
 .mk-reco-raise .mk-reco-action { color: var(--up); }
 .mk-reco-sell { background: var(--amber-light); }
 .mk-reco-sell .mk-reco-action { color: var(--amber); }
@@ -168,3 +173,13 @@
 .mk-days td { padding: 5px 6px; border-bottom: 1px dashed var(--border); white-space: nowrap; }
 .mk-days tr:first-child td { font-weight: 600; }
 .mk-days-note { font-size: 11.5px; margin-top: 6px; }
+
+/* alert badge: icon + words, coloured by direction */
+.al-badge { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; line-height: 18px; white-space: nowrap; }
+.al-badge-up { background: var(--green-light); color: var(--up); }
+.al-badge-down { background: var(--red-light); color: var(--down); }
+.al-badge-warn { background: var(--amber-light); color: var(--amber); }
+.al-badge-icon { font-size: 11px; }
+.al-watch { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; padding: 0 6px; border-radius: 999px; background: #1e293b; color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; }
+.al-signals { margin-left: 6px; font-size: 11px; color: var(--text-muted); font-weight: 600; }
+.ip-row.is-watch { box-shadow: inset 3px 0 0 #1e293b; }

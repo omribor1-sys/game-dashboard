@@ -35,6 +35,9 @@ function slimAlert(a, fixtureId) {
   const d = parseJson(a.alert_data) || {};
   const snap = d.snapshot || {};
   const prev = d.previousSnapshot || {};
+  // A spike's % is measured from the price at the start of its window (1h/6h/24h), not
+  // from the previous scan, so "was" must be that price or the row contradicts itself.
+  const spikeFrom = a.alert_type === 'velocity_spike' ? d.velocitySpike?.priceAtWindowStart : null;
   return {
     id: a.id,
     type: a.alert_type,
@@ -44,11 +47,46 @@ function slimAlert(a, fixtureId) {
     event_date: a.event_date,
     rule: a.rule_label,
     price: snap.cheapest_price ?? null,
-    prev_price: prev.cheapest_price ?? null,
+    prev_price: spikeFrom ?? prev.cheapest_price ?? null,
     listings: snap.listing_count ?? null,
     pct: pctOf(a.alert_type, d),
     fixture_id: fixtureId ?? null,
   };
+}
+
+/** True once the game has kicked off. Unknown dates are kept (never hide on a guess). */
+function isPast(dateIso, now = Date.now()) {
+  const t = Date.parse(dateIso);
+  return Number.isFinite(t) && t <= now;
+}
+
+/**
+ * One row per game, direction and day. The radar fires one alert per watch rule, so a
+ * single +40% move arrives as "rise (Shortside Lower)" + "rise (All sections)" + "spike".
+ * Keep the strongest, newest-first order, and count the rest as extra signals.
+ * Input is newest first (as the radar returns it).
+ */
+function groupAlerts(rows) {
+  const out = [];
+  const byKey = new Map();
+  for (const a of rows) {
+    const dir = a.pct == null ? `t:${a.type}` : a.pct >= 0 ? 'up' : 'down';
+    const day = String(a.at || '').slice(0, 10);
+    const key = `${a.game_id}|${dir}|${day}`;
+    const g = byKey.get(key);
+    if (!g) {
+      const row = { ...a, signals: 1, rules: a.rule ? [a.rule] : [] };
+      byKey.set(key, row); out.push(row);
+      continue;
+    }
+    g.signals += 1;
+    if (a.rule && !g.rules.includes(a.rule)) g.rules.push(a.rule);
+    if (a.pct != null && (g.pct == null || Math.abs(a.pct) > Math.abs(g.pct))) {
+      Object.assign(g, { id: a.id, type: a.type, price: a.price, prev_price: a.prev_price,
+        pct: a.pct, rule: a.rule, listings: a.listings });
+    }
+  }
+  return out;
 }
 
 const priceRows = db.prepare(`SELECT obs_at, min_price, tickets FROM stubhub_price_log
@@ -62,7 +100,7 @@ const candidateFixtures = () => db.prepare(
 router.get('/overview', async (req, res) => {
   const [kpis, alerts, games] = await Promise.all([
     intelGet('/api/market/kpis'),
-    intelGet('/api/market/alerts?limit=20'),
+    intelGet('/api/market/alerts?limit=60'),
     intelGet('/api/games', { ttlMs: 5 * 60e3 }),
   ]);
 
@@ -80,6 +118,18 @@ router.get('/overview', async (req, res) => {
     ORDER BY ABS(sh_change_pct) DESC LIMIT 8`).all(new Date().toISOString(), new Date(Date.now() - 18 * 3600e3).toISOString())
     .map(r => ({ ...r, kickoff_local: toUkLocalString(r.kickoff_utc) }));
 
+  // The radar can keep a game "active" for a while after kickoff. Finished games are noise
+  // here, so drop them and recount the levels from what is left.
+  const tracked = kpis.ok
+    ? kpis.data.games.filter(g => !isPast(g.eventDate)).map(g => ({ ...g, fixture_id: fid(g.gameId) }))
+    : null;
+  const levels = tracked ? {
+    ...kpis.data.global,
+    totalActive: tracked.length,
+    alertCounts: tracked.reduce((c, g) => { c[g.alertLevel] = (c[g.alertLevel] || 0) + 1; return c; },
+      { red: 0, orange: 0, yellow: 0 }),
+  } : null;
+
   res.json({
     intel: {
       configured: configured(),
@@ -88,11 +138,13 @@ router.get('/overview', async (req, res) => {
       error: kpis.error,
       checked_at: new Date().toISOString(),
     },
-    levels: kpis.ok ? kpis.data.global : null,
+    levels,
     // match_ok false = we could not read the radar's game list, so "not on the board" is unknown
     match_ok: games.ok,
-    tracked: kpis.ok ? kpis.data.games.map(g => ({ ...g, fixture_id: fid(g.gameId) })) : null,
-    alerts: alerts.ok ? alerts.data.map(a => slimAlert(a, fid(a.game_id))) : null,
+    tracked,
+    alerts: alerts.ok
+      ? groupAlerts(alerts.data.filter(a => !isPast(a.event_date)).map(a => slimAlert(a, fid(a.game_id)))).slice(0, 15)
+      : null,
     alerts_error: alerts.ok ? null : alerts.error,
     movers,
   });
@@ -143,7 +195,7 @@ router.get('/fixture/:id', async (req, res) => {
       ok: true, tracked: true, url: publicUrl(), game_id: g.id, game_name: g.name,
       game_url: `${publicUrl()}/game.html?id=${id}`,
       card: card.ok ? card.data : null, card_error: card.error,
-      alerts: alerts.ok ? alerts.data.map(a => slimAlert(a, fx.id)) : null, alerts_error: alerts.error,
+      alerts: alerts.ok ? groupAlerts(alerts.data.map(a => slimAlert(a, fx.id))) : null, alerts_error: alerts.error,
       days: days.ok ? days.data : null, days_error: days.error,
     },
   });
@@ -151,3 +203,5 @@ router.get('/fixture/:id', async (req, res) => {
 
 module.exports = router;
 module.exports._slimAlert = slimAlert;
+module.exports._groupAlerts = groupAlerts;
+module.exports._isPast = isPast;
