@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { money } from '../../lib/currency';
 import { pctText, pctClass, timeAgo, ACTION_LABEL } from '../../lib/market';
 import AlertBadge from './AlertBadge';
+import { gapPct } from '../../lib/market';
 import { useMarket } from '../../context/MarketContext';
 import PriceChart from './PriceChart';
 import DaysTable from './DaysTable';
@@ -99,6 +100,9 @@ function IntelSection({ intel }) {
           </div>
         </>
       ) : <div className="mk-unknown">Market card unknown · {intel.card_error}</div>}
+
+      <h4>Your listings vs the market</h4>
+      <MyZones intel={intel} />
 
       <h4>Market by day</h4>
       {intel.days == null ? <div className="mk-unknown">Unknown · {intel.days_error}</div> : <DaysTable data={intel.days} />}
@@ -215,6 +219,36 @@ export default function MarketDrawer() {
           </div>
         )}
       </aside>
+    </>
+  );
+}
+
+/** Every zone I list in: qty, my price, rank among comparable listings, the comparable floor. */
+function MyZones({ intel }) {
+  const mine = intel.mine;
+  if (mine == null) return <div className="mk-unknown">Unknown · {intel.mine_error}</div>;
+  if (!mine.zones?.length) return <p className="muted">You have no active StubHub listing for this game.</p>;
+  return (
+    <>
+      <table className="mk-days my-zones">
+        <thead><tr><th>Zone</th><th>Qty</th><th>Your price</th><th>Rank</th><th>Floor</th><th>vs floor</th></tr></thead>
+        <tbody>
+          {mine.zones.map(z => {
+            const g = gapPct(z);
+            return (
+              <tr key={z.zone}>
+                <td>{z.zone}</td>
+                <td>{z.qty}</td>
+                <td>{eur0(z.priceEur)}</td>
+                <td>{z.rank != null ? `#${z.rank} of ${z.comparableCount}` : '—'}</td>
+                <td>{z.floorEur != null ? eur0(z.floorEur) : '—'}</td>
+                <td className={g == null ? '' : g > 15 ? 'my-pos-above' : ''}>{g == null ? '—' : `${g > 0 ? '+' : ''}${g}%`}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <p className="muted mk-range">Your listings come from your StubHub seller account (last sync {intel.mine_synced_at ? new Date(intel.mine_synced_at).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' }) : 'unknown'}). Rank and floor compare listings in the same zone and quantity.</p>
     </>
   );
 }

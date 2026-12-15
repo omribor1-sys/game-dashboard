@@ -98,11 +98,14 @@ const candidateFixtures = () => db.prepare(
    WHERE kickoff_utc >= ?`).all(new Date(Date.now() - 2 * 864e5).toISOString());
 
 router.get('/overview', async (req, res) => {
-  const [kpis, alerts, games] = await Promise.all([
+  const [kpis, alerts, games, pos] = await Promise.all([
     intelGet('/api/market/kpis'),
     intelGet('/api/market/alerts?limit=60'),
     intelGet('/api/games', { ttlMs: 5 * 60e3 }),
+    intelGet('/api/market/my-position', { ttlMs: 2 * 60e3 }),
   ]);
+  // Omri's own listings + rank per game. null = could not read it (shown as unknown, not "none").
+  const mine = (gameId) => (pos.ok ? pos.data.games?.[gameId] || { qty: 0, listings: 0, zones: [] } : null);
 
   const idx = games.ok ? fixtureIndex(games.data, candidateFixtures()) : new Map();
   const fid = (gameId) => idx.get(String(gameId)) ?? null;
@@ -121,7 +124,7 @@ router.get('/overview', async (req, res) => {
   // The radar can keep a game "active" for a while after kickoff. Finished games are noise
   // here, so drop them and recount the levels from what is left.
   const tracked = kpis.ok
-    ? kpis.data.games.filter(g => !isPast(g.eventDate)).map(g => ({ ...g, fixture_id: fid(g.gameId) }))
+    ? kpis.data.games.filter(g => !isPast(g.eventDate)).map(g => ({ ...g, fixture_id: fid(g.gameId), mine: mine(g.gameId) }))
     : null;
   const levels = tracked ? {
     ...kpis.data.global,
@@ -143,8 +146,11 @@ router.get('/overview', async (req, res) => {
     match_ok: games.ok,
     tracked,
     alerts: alerts.ok
-      ? groupAlerts(alerts.data.filter(a => !isPast(a.event_date)).map(a => slimAlert(a, fid(a.game_id)))).slice(0, 15)
+      ? groupAlerts(alerts.data.filter(a => !isPast(a.event_date)).map(a => slimAlert(a, fid(a.game_id))))
+          .slice(0, 15).map(a => ({ ...a, mine: mine(a.game_id) }))
       : null,
+    mine_error: pos.ok ? null : pos.error,
+    mine_synced_at: pos.ok ? pos.data.last_sync : null,
     alerts_error: alerts.ok ? null : alerts.error,
     movers,
   });
@@ -182,12 +188,13 @@ router.get('/fixture/:id', async (req, res) => {
   // events, "sold" that is not a sale, phantom ~100% swings from mixing per-ticket and
   // per-transaction prices). The chart uses this app's own StubHub log instead. Add them
   // back once the radar's Phase 2 rebuild lands.
-  const [card, alerts, days] = await Promise.all([
+  const [card, alerts, days, pos] = await Promise.all([
     intelGet(`/api/games/${id}/market-card`),
     intelGet(`/api/market/alerts?gameId=${id}&limit=10`),
     // game_day: one row per 24h before kickoff, from the radar's listing ledger (sh_scrapes)
     // and real sales. The clean series, unlike the price_snapshots inference.
     intelGet(`/api/market/game/${id}/days`),
+    intelGet('/api/market/my-position', { ttlMs: 2 * 60e3 }),
   ]);
   res.json({
     ...base,
@@ -197,6 +204,8 @@ router.get('/fixture/:id', async (req, res) => {
       card: card.ok ? card.data : null, card_error: card.error,
       alerts: alerts.ok ? groupAlerts(alerts.data.map(a => slimAlert(a, fx.id))) : null, alerts_error: alerts.error,
       days: days.ok ? days.data : null, days_error: days.error,
+      mine: pos.ok ? (pos.data.games?.[g.id] || { qty: 0, listings: 0, zones: [] }) : null, mine_error: pos.error,
+      mine_synced_at: pos.ok ? pos.data.last_sync : null,
     },
   });
 });

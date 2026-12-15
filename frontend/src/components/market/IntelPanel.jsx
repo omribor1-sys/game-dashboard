@@ -1,6 +1,7 @@
 import { money } from '../../lib/currency';
 import { pctText, pctClass, timeAgo, ACTION_LABEL, isWatch } from '../../lib/market';
 import AlertBadge from './AlertBadge';
+import MyPosition from './MyPosition';
 import { useMarket } from '../../context/MarketContext';
 
 const LEVEL_LABEL = { red: 'Red', orange: 'Orange', yellow: 'Yellow' };
@@ -82,6 +83,7 @@ export default function IntelPanel() {
                         {a.pct != null ? <span className={pctClass(a.pct, 1)}> {pctText(a.pct)}</span> : null}
                         {a.rules?.length ? <span className="muted"> · {a.rules.join(', ')}</span> : a.rule ? <span className="muted"> · {a.rule}</span> : null}
                       </span>
+                      <MyPosition mine={a.mine} rule={a.rule} />
                     </button>
                   </li>
                 ))}
@@ -119,6 +121,7 @@ export default function IntelPanel() {
                       <span className="ip-row-name"><span className={`ip-lvl-dot ip-level-${g.alertLevel}`} />{g.gameName}</span>
                       <span className="muted">{ACTION_LABEL[g.recommendedAction] || g.recommendedAction}</span>
                     </span>
+                    <MyPosition mine={g.mine} compact />
                     {g.fixture_id == null
                       ? <span className="ip-row-sub muted">{o.match_ok ? 'Not on the season board · opens Intelligence' : 'Board link unknown right now · opens Intelligence'}</span>
                       : null}

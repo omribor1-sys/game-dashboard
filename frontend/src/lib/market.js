@@ -47,3 +47,22 @@ export function tsOf(s) {
   if (!s) return NaN;
   return Date.parse(String(s).length === 13 ? `${s}:00:00Z` : s);
 }
+
+/**
+ * Which of my zones an alert is about. Radar rule labels start with the zone
+ * ("Shortside Lower x2"); "All sections" or no match -> my cheapest zone.
+ */
+export function pickZone(mine, rule) {
+  const zones = mine?.zones || [];
+  if (!zones.length) return null;
+  const r = String(rule || '').toLowerCase();
+  const hits = zones.filter(z => z.zone && r.startsWith(String(z.zone).toLowerCase()));
+  if (hits.length) return hits.sort((a, b) => b.zone.length - a.zone.length)[0];
+  return [...zones].sort((a, b) => (a.priceEur ?? Infinity) - (b.priceEur ?? Infinity))[0];
+}
+
+/** My price vs the like-for-like floor, in %. null when either is missing. */
+export function gapPct(z) {
+  if (!z || z.priceEur == null || !z.floorEur) return null;
+  return Math.round(((z.priceEur - z.floorEur) / z.floorEur) * 100);
+}

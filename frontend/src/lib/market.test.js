@@ -19,3 +19,17 @@ assert.strictEqual(isWatch(-25), true);
 assert.strictEqual(isWatch(24.9), false);
 assert.strictEqual(isWatch(null), false);
 console.log('market.test: all assertions passed');
+{
+  const { pickZone, gapPct } = await import('./market.js');
+  const mine = { qty: 6, zones: [
+    { zone: 'Longside Lower', priceEur: 290, floorEur: 250 },
+    { zone: 'Longside Lower Central', priceEur: 397, floorEur: 300 },
+    { zone: 'Shortside Upper', priceEur: 220, floorEur: 220 } ] };
+  assert.strictEqual(pickZone(mine, 'Longside Lower Central x2').zone, 'Longside Lower Central');
+  assert.strictEqual(pickZone(mine, 'Longside Lower x2').zone, 'Longside Lower');
+  assert.strictEqual(pickZone(mine, 'All sections — x2').zone, 'Shortside Upper');
+  assert.strictEqual(pickZone({ zones: [] }, 'x'), null);
+  assert.strictEqual(gapPct({ priceEur: 290, floorEur: 250 }), 16);
+  assert.strictEqual(gapPct({ priceEur: 290, floorEur: null }), null);
+  console.log('market.test: position assertions passed');
+}
