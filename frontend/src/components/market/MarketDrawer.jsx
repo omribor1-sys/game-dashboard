@@ -8,6 +8,8 @@ import PriceChart from './PriceChart';
 import DaysTable from './DaysTable';
 
 const eur0 = (n) => money(n, { digits: 0 });
+// The radar writes some channel reasons in Hebrew; the drawer is English.
+const LFT_REASON = { 'אין רצפה מ־LFT': 'no fresh LFT price (last scrape failed or is too old)' };
 
 function ChangeChip({ label, change }) {
   const p = change ? change.pct : null;
@@ -38,7 +40,7 @@ function Channel({ name, ch, children }) {
         <span className="muted">{ch.ageMin != null ? `${ch.ageMin < 120 ? `${ch.ageMin}m` : `${Math.round(ch.ageMin / 60)}h`} old` : ''}</span>
       </div>
       {ch.status === 'down'
-        ? <div className="mk-unknown">Unknown{ch.reason ? ` · ${ch.reason}` : ''}</div>
+        ? <div className="mk-unknown">Unknown{ch.reason ? <> · <bdi>{LFT_REASON[ch.reason] || ch.reason}</bdi></> : ''}</div>
         : <div className="mk-channel-body">{children}</div>}
     </div>
   );

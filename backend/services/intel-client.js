@@ -32,7 +32,7 @@ async function intelGet(path, { ttlMs = 60e3 } = {}) {
       redirect: 'manual',   // a redirect here means the login page, i.e. the key was refused
     });
     if (r.status === 401 || (r.status >= 300 && r.status < 400)) {
-      value = { ok: false, data: null, error: 'Intelligence refused the read key (check GY_READ_TOKEN on gameyield-cloud)' };
+      value = { ok: false, data: null, error: 'Intelligence refused this request: the radar does not have this part yet (needs the latest radar deploy), or GY_READ_TOKEN differs' };
     } else if (!r.ok) {
       value = { ok: false, data: null, error: `Intelligence HTTP ${r.status}` };
     } else {
