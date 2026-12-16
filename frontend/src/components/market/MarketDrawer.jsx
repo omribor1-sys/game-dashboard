@@ -41,7 +41,7 @@ function Channel({ name, ch, children }) {
       </div>
       {ch.status === 'down'
         ? <div className="mk-unknown">Unknown{ch.reason ? <> · <bdi>{LFT_REASON[ch.reason] || ch.reason}</bdi></> : ''}</div>
-        : <div className="mk-channel-body">{children}</div>}
+        : <div className="mk-channel-body">{children}{ch.status === 'aging' && ch.reason ? <div className="muted mk-chip-sub"><bdi>{ch.reason}</bdi></div> : null}</div>}
     </div>
   );
 }
