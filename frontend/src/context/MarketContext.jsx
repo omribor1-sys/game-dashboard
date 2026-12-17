@@ -5,7 +5,9 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 const MarketCtx = createContext(null);
 
 const REFRESH_MS = 2 * 60e3;
-const WIDE = '(min-width: 1440px)';
+// Docked only where the main tables still fit beside it: at 1440-1600 (common laptops) the
+// pinned panel squeezed Inventory until "See Inventory" was cut off.
+const WIDE = '(min-width: 1680px)';
 
 export function MarketProvider({ children }) {
   const [fixtureId, setFixtureId] = useState(null);
