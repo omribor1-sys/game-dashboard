@@ -42,10 +42,10 @@
   overflow-y: auto; overscroll-behavior: contain; padding: 16px 16px 32px;
 }
 .ip-overlay { display: none; }
-@media (min-width: 1440px) {
+@media (min-width: 1680px) {
   .layout.intel-pinned .main { margin-right: var(--panel-w); }
 }
-@media (max-width: 1439px) {
+@media (max-width: 1679px) {
   .ip-overlay { display: block; position: fixed; inset: 0; background: rgba(0,0,0,0.35); z-index: 205; }
   .intel-panel { box-shadow: -8px 0 24px rgba(0,0,0,0.12); }
 }
