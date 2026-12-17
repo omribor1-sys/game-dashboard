@@ -46,7 +46,7 @@ function Channel({ name, ch, children }) {
   );
 }
 
-function IntelSection({ intel }) {
+function IntelSection({ intel, shUrl, gameName }) {
   if (!intel) return null;
   if (!intel.ok) {
     return (
@@ -61,7 +61,17 @@ function IntelSection({ intel }) {
       <section className="mk-section">
         <h3>Intelligence</h3>
         <p className="muted">The radar is not tracking this game, so there are no zone prices, WhatsApp signals or alerts for it.</p>
-        <a className="btn btn-ghost btn-sm" href={`${intel.url}/manage.html`} target="_blank" rel="noopener noreferrer">Add it in Intelligence ↗</a>
+        {shUrl ? (
+          <a className="btn btn-ghost btn-sm" target="_blank" rel="noopener noreferrer"
+             href={`${intel.url}/manage.html?add=${encodeURIComponent(shUrl)}&name=${encodeURIComponent(gameName || '')}`}>
+            Add this game to the radar ↗
+          </a>
+        ) : (
+          <>
+            <p className="muted">This game has no StubHub page linked yet, so it cannot be added automatically. Paste its StubHub URL in Intelligence.</p>
+            <a className="btn btn-ghost btn-sm" href={`${intel.url}/manage.html`} target="_blank" rel="noopener noreferrer">Open Intelligence ↗</a>
+          </>
+        )}
       </section>
     );
   }
@@ -217,7 +227,7 @@ export default function MarketDrawer() {
               )}
             </section>
 
-            <IntelSection intel={data.intel} />
+            <IntelSection intel={data.intel} shUrl={data.local?.url} gameName={data.fixture ? `${data.fixture.home_team} vs ${data.fixture.away_team}` : ''} />
           </div>
         )}
       </aside>
