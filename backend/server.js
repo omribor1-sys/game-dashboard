@@ -32,6 +32,18 @@ app.get('/api/m2m/hot', (req, res) => {
        FROM fixtures WHERE is_hot=1 AND sh_event_id IS NOT NULL`).all());
 });
 
+// Same token: what Omri paid per ticket, per upcoming game + category, for the radar's
+// "never suggest below cost" floor (utils/m2m-costs.js).
+app.get('/api/m2m/costs', (req, res) => {
+  const crypto = require('crypto');
+  const want = Buffer.from(process.env.GY_M2M_TOKEN || '');
+  const got = Buffer.from(String(req.get('x-gy-token') || ''));
+  if (!want.length || got.length !== want.length || !crypto.timingSafeEqual(got, want)) {
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
+  res.json(require('./utils/m2m-costs').loadCosts(require('./database')));
+});
+
 // ── Protect all /api/* routes below this line ────────────────────────────────
 const requireAuth = require('./middleware/requireAuth');
 app.use('/api', requireAuth);
