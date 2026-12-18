@@ -252,6 +252,14 @@ router.post('/sync-uefa', async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+// GET /api/fixtures/health  → per competition: last sync age, upcoming games, problems.
+router.get('/health', (req, res) => {
+  try {
+    const { checkFixturesHealth } = require('../services/fixtures-watchdog');
+    res.json(checkFixturesHealth());
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
 // GET /api/fixtures/verify  → cross-source check. Read-only: it reports, never repairs.
 router.get('/verify', async (req, res) => {
   try {

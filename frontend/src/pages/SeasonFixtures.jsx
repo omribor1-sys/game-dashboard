@@ -26,6 +26,8 @@ export default function SeasonFixtures() {
 
   const isHot = competition === 'HOT';
   const isAll = competition === 'ALL';   // every competition; team filter spans league + cups
+  // Knockout cups have no league table; offering one only showed an empty page.
+  const isKnockoutCup = competition === 'FAC' || competition === 'EFL';
 
   const loadMeta = useCallback(() => {
     const calls = [fetch('/api/fixtures/competitions', { credentials: 'include' }).then(r => r.json())];
@@ -126,7 +128,7 @@ export default function SeasonFixtures() {
   const pastFixtures = fixtures.filter(isPast);
   const upcomingFixtures = fixtures.filter(f => !isPast(f));
   const showPast = mode === 'past';
-  const showTable = mode === 'table';
+  const showTable = mode === 'table' && !isKnockoutCup;
   const visible = showPast ? [...pastFixtures].reverse() : upcomingFixtures;   // past: newest first
   const pastProfit = pastFixtures.reduce((s, f) => s + (f.pnl ? f.pnl.net_profit || 0 : 0), 0);
 
@@ -151,7 +153,7 @@ export default function SeasonFixtures() {
           >
             {showPast ? '← Upcoming' : `⏮ Past games (${pastFixtures.length})`}
           </button>
-          {!isHot && !isAll && (
+          {!isHot && !isAll && !isKnockoutCup && (
             <button
               className={`btn ${showTable ? 'btn-primary' : 'btn-ghost'}`}
               onClick={() => setMode(m => (m === 'table' ? 'upcoming' : 'table'))}
