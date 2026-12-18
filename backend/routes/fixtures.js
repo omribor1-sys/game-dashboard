@@ -3,7 +3,6 @@
 const express = require('express');
 const db = require('../database');
 const { toUkLocalString, homeAwayClause } = require('../utils/fixtures-format');
-const { syncFixtures } = require('../services/fixtures-sync');
 
 const router = express.Router();
 
@@ -313,12 +312,15 @@ router.post('/detect-hot-stubhub', async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-// POST /api/fixtures/sync   body: { competition_code? }
+// POST /api/fixtures/sync   body: { competition_code? }  ("ALL" or empty = everything)
+// The "Sync now" button. Routes each competition to the source that writes it and
+// answers 502 when any of them failed or read nothing, so the page can say so.
 router.post('/sync', async (req, res) => {
   try {
-    const summary = await syncFixtures({ competition_code: req.body?.competition_code });
-    res.json(summary);
-  } catch (e) { res.status(500).json({ error: e.message }); }
+    const { syncCompetition } = require('../services/sync-competition');
+    const r = await syncCompetition(req.body?.competition_code);
+    res.status(r.ok ? 200 : 502).json(r);
+  } catch (e) { res.status(500).json({ ok: false, error: e.message, message: e.message }); }
 });
 
 // PUT /api/fixtures/:id  → manual edit of kickoff + ticket fields

@@ -162,7 +162,8 @@ function findSportsdbTwin(code, fx) {
 
 /**
  * Pull a day window for every ESPN-backed cup and upsert it.
- * @param {{from?:string, to?:string, retireSportsdb?:boolean}} opts
+ * @param {{from?:string, to?:string, retireSportsdb?:boolean, codes?:string[]}} opts
+ *   codes: only these competitions (default both cups).
  *   from/to: YYYY-MM-DD, default today-3 .. today+60. A backfill passes the season start.
  *   retireSportsdb: after the walk, delete TheSportsDB rows inside the walked days that no
  *   ESPN tie claimed. Only rows nobody touched by hand (no manual edit, no ticket info).
@@ -178,7 +179,8 @@ async function syncEspnCups(opts = {}) {
     errors: [],
   };
 
-  for (const comp of COMPETITIONS) {
+  const comps = opts.codes ? COMPETITIONS.filter(c => opts.codes.includes(c.code)) : COMPETITIONS;
+  for (const comp of comps) {
     const result = { code: comp.code, fetched: 0, inserted: 0, updated: 0, adopted: 0, retired: 0, rescheduled: 0, unmatched: 0, failed_days: 0 };
     const seasonId = seasonIdFor(comp.code);
 
