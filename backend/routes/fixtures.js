@@ -232,11 +232,16 @@ router.get('/', (req, res) => {
   })));
 });
 
-// POST /api/fixtures/sync-cups  → TheSportsDB competitions (Carabao Cup, Europa League)
+// POST /api/fixtures/sync-cups  → FA Cup + Carabao Cup from ESPN
+//   body (all optional): { from:'YYYY-MM-DD', to:'YYYY-MM-DD', retire_sportsdb:true }
+//   A backfill passes the season start as `from`; retire_sportsdb then removes the old
+//   truncated TheSportsDB rows in that window that ESPN did not take over.
 router.post('/sync-cups', async (req, res) => {
   try {
-    const { syncSportsDb } = require('../services/sportsdb-sync');
-    res.json(await syncSportsDb());
+    const { syncEspnCups } = require('../services/espn-sync');
+    const b = req.body || {};
+    const ymd = (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined);
+    res.json(await syncEspnCups({ from: ymd(b.from), to: ymd(b.to), retireSportsdb: b.retire_sportsdb === true }));
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 

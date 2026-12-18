@@ -807,8 +807,9 @@ cron.schedule('40 6 * * *', async () => {
 
 cron.schedule('50 6 * * *', async () => {
   try {
-    const { syncSportsDb } = require('./services/sportsdb-sync');
-    const r = await syncSportsDb();
+    // ESPN, not TheSportsDB: the free SportsDB key caps a day at 3 events (see espn-sync.js).
+    const { syncEspnCups } = require('./services/espn-sync');
+    const r = await syncEspnCups();
     console.log('[cron] cups sync:', JSON.stringify(r.totals));
     // Unmatched team names mean cup fixtures exist that Omri's team filter cannot reach.
     // That is exactly the kind of gap that stays invisible unless it shouts.
