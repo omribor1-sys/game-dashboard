@@ -37,7 +37,11 @@ const DAYS_AHEAD = 7;
 // Verifying a source against itself proves nothing.
 const CHECKS = [
   { code: 'PL',  written_by: 'football-data', verify_with: 'thesportsdb', tsdb_id: 4328 },
-  { code: 'EFL', written_by: 'thesportsdb',   verify_with: 'uefa-none',   tsdb_id: 4570 },
+  // Cups are written by ESPN since 2026-12-18, which frees TheSportsDB to check them.
+  // Its free key caps a day at 3 events, so most cup ties count as 'missing' (a footnote);
+  // the kickoff/score comparison on the ones it does return is what matters.
+  { code: 'EFL', written_by: 'espn',          verify_with: 'thesportsdb', tsdb_id: 4570 },
+  { code: 'FAC', written_by: 'espn',          verify_with: 'thesportsdb', tsdb_id: 4482 },
   { code: 'CL',  written_by: 'uefa',          verify_with: 'thesportsdb', tsdb_id: 4480 },
   { code: 'UEL', written_by: 'uefa',          verify_with: 'thesportsdb', tsdb_id: 4481 },
 ];
