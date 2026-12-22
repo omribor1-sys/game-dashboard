@@ -1,5 +1,7 @@
 app = "game-dashboard-omri"
 primary_region = "ams"
+# 256MB is tight: OOM kills on 21 and 22 Dec 2026, and a 13 minute hang after a few SSH commands.
+swap_size_mb = 512
 
 
 [env]

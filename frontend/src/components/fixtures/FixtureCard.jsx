@@ -1,6 +1,8 @@
 import { money } from '../../lib/currency';
 import { googleCalendarUrl } from './calendarLinks';
 import { useMarket } from '../../context/MarketContext';
+import PulseTag from '../market/PulseTag';
+import PulseSpark from '../market/PulseSpark';
 import { pctText, pctClass } from '../../lib/market';
 
 const TICKET_LABEL = {
@@ -62,7 +64,8 @@ function Crest({ url, tla }) {
 }
 
 export default function FixtureCard({ fx, trackedTeamIds, onEdit }) {
-  const { openFixture } = useMarket();
+  const { openFixture, pulseByFixture } = useMarket();
+  const pulse = pulseByFixture.get(fx.id);   // the radar's direction; without it, the from-price move
   const homeTracked = trackedTeamIds.has(fx.home_team_id);
   const awayTracked = trackedTeamIds.has(fx.away_team_id);
   const isTracked = homeTracked || awayTracked;
@@ -136,7 +139,7 @@ export default function FixtureCard({ fx, trackedTeamIds, onEdit }) {
           {fx.last_changed_at ? (
             <span className="fc-changed" title={`Moved from ${fx.previous_kickoff_local || '—'} to ${fx.kickoff_local || '—'}`}>⚠️</span>
           ) : null}
-          {fx.is_hot ? (() => {
+          {fx.is_hot && !(pulse && fx.hot_source === 'stubhub') ? (() => {
             // StubHub price moves carry their direction in hot_score's sign: a drop is a buy.
             const move = fx.hot_source === 'stubhub' ? (fx.hot_score < 0 ? 'drop' : 'rise') : null;
             return (
@@ -157,7 +160,7 @@ export default function FixtureCard({ fx, trackedTeamIds, onEdit }) {
       </div>
 
       {/* Hot reason line */}
-      {fx.is_hot && fx.hot_reason ? <div className="fc-hot-reason">{fx.hot_source === 'stubhub' ? '' : '🔥 '}{fx.hot_reason}</div> : null}
+      {fx.is_hot && fx.hot_reason && !(pulse && fx.hot_source === 'stubhub') ? <div className="fc-hot-reason">{fx.hot_source === 'stubhub' ? '' : '🔥 '}{fx.hot_reason}</div> : null}
 
       {/* StubHub from-price (no fees, as StubHub shows it) + 14-day trend + one insight, only when something moved. */}
       {fx.sh_min_price != null ? (() => {
@@ -171,12 +174,12 @@ export default function FixtureCard({ fx, trackedTeamIds, onEdit }) {
             </a>
             <button type="button" className="sh-trend-btn" onClick={() => openFixture(fx.id)}
                     title="Open price history, trend and Intelligence for this game">
-              <Sparkline points={fx.sh_series} />
-              {fx.sh_change_pct != null
+              {pulse ? <><PulseSpark points={pulse.spark} state={pulse.state} width={64} height={20} /><PulseTag state={pulse.state} pct={pulse.pct} /></> : <Sparkline points={fx.sh_series} />}
+              {pulse ? null : fx.sh_change_pct != null
                 ? <span className={`sh-chip ${pctClass(fx.sh_change_pct)}`}>{pctText(fx.sh_change_pct)}{fx.sh_change_days ? ` · ${fx.sh_change_days}d` : ''}</span>
                 : <span className="sh-chip mk-flat">trend</span>}
             </button>
-            {fx.sh_insight && /stock/.test(fx.sh_insight) ? <span className={up ? 'sh-up' : 'sh-down'}>{fx.sh_insight.split(' · ').filter(x => /stock/.test(x)).join(' · ')}</span> : null}
+            {!pulse && fx.sh_insight && /stock/.test(fx.sh_insight) ? <span className={up ? 'sh-up' : 'sh-down'}>{fx.sh_insight.split(' · ').filter(x => /stock/.test(x)).join(' · ')}</span> : null}
             {ageH > 24 ? <span className="sh-stale">as of {new Date(fx.sh_checked_at).toLocaleDateString('en-GB')}</span> : null}
           </div>
         );

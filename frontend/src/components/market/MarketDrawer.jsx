@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { money } from '../../lib/currency';
-import { pctText, pctClass, timeAgo, ACTION_LABEL } from '../../lib/market';
-import AlertBadge from './AlertBadge';
-import { gapPct } from '../../lib/market';
+import { pctText, pctClass, timeAgo, ALERT_META, gapPct } from '../../lib/market';
+import { DIR, daysText, signed, headline, zoneTrend, zoneNoTrend } from '../../lib/pulse';
+import PulseTag from './PulseTag';
+import LevelChart from './LevelChart';
 import { useMarket } from '../../context/MarketContext';
 import PriceChart from './PriceChart';
 import DaysTable from './DaysTable';
@@ -46,8 +47,9 @@ function Channel({ name, ch, children }) {
   );
 }
 
-function IntelSection({ intel, shUrl, gameName }) {
+function IntelSection({ intel, local, gameName }) {
   if (!intel) return null;
+  const shUrl = local?.url;
   if (!intel.ok) {
     return (
       <section className="mk-section">
@@ -75,65 +77,123 @@ function IntelSection({ intel, shUrl, gameName }) {
       </section>
     );
   }
-  const card = intel.card;
-  const reco = card?.reco;
-  const ch = card?.channels || {};
+  const ch = intel.card?.channels || {};
+  const p = intel.pulse;
+  // Pairs on LFT vs pairs on StubHub. The radar's own premiumPct compares LFT pairs with LFT
+  // singles, so it read "0%" while LFT was 50% dearer (Tottenham - Bournemouth, 2026-12-22).
+  const shPair = ch.stubhub?.status !== 'down' ? ch.stubhub?.floorEur : null;
+  const lftGap = shPair && ch.lft?.floorEur != null ? Math.round((ch.lft.floorEur / shPair - 1) * 100) : null;
+  return (
+    <>
+      <PulseSection intel={intel} />
+
+      <section className="mk-section">
+        <h3>Your listings</h3>
+        <MyZones intel={intel} />
+      </section>
+
+      <section className="mk-section">
+        <Fold title="Cheapest prices and other markets">
+          <p className="muted pl-foldnote">Single cheapest offers. One seller can move them, so the direction above doesn't use them.</p>
+          {intel.card ? (
+            <div className="mk-channels">
+              <Channel name="StubHub" ch={ch.stubhub}>
+                {ch.stubhub?.floorEur != null ? <>Cheapest pair <strong>{eur0(ch.stubhub.floorEur)}</strong></> : 'Cheapest pair unknown'}
+                {local?.stats ? <div className="muted">Any quantity from {eur0(local.stats.latest.price)}, {timeAgo(local.stats.latest.at)}</div> : null}
+              </Channel>
+              {/* tixdata deliberately not shown: Omri dropped it (2026-12-15), its feed died 2026-09-09. */}
+              <Channel name="LiveFootballTickets" ch={ch.lft}>
+                {ch.lft?.floorEur != null ? <>Cheapest pair <strong>{eur0(ch.lft.floorEur)}</strong></> : 'Cheapest pair unknown'}
+                {lftGap != null ? <div className="muted">{lftGap === 0 ? 'same as' : `${Math.abs(lftGap)}% ${lftGap > 0 ? 'above' : 'below'}`} StubHub's pair</div> : null}
+              </Channel>
+              <Channel name="WhatsApp brokers" ch={ch.whatsapp}>
+                {ch.whatsapp?.wtb != null ? `24h: ${ch.whatsapp.wtb} want to buy, ${ch.whatsapp.wts ?? 0} to sell`
+                  : ch.whatsapp?.signals24h != null ? `${ch.whatsapp.signals24h} signals 24h` : 'Signals unknown'}
+                {ch.whatsapp?.topBidEur != null ? <> · top bid <strong>{eur0(ch.whatsapp.topBidEur)}</strong></> : null}
+              </Channel>
+            </div>
+          ) : <div className="mk-unknown">Unknown · {intel.card_error}</div>}
+        </Fold>
+
+        <Fold title="Day by day">
+          {intel.days == null ? <div className="mk-unknown">Unknown · {intel.days_error}</div> : <DaysTable data={intel.days} />}
+        </Fold>
+
+        <Fold title="Past alerts" count={intel.alerts?.length}>
+          {intel.alerts == null ? <div className="mk-unknown">Unknown · {intel.alerts_error}</div>
+            : intel.alerts.length === 0 ? <p className="muted">No alerts sent for this game.</p>
+            : (
+              <>
+                <p className="muted pl-foldnote">What was sent at the time, on the cheapest ticket.{p ? <> Now: <strong>{DIR[p.state].icon} {headline(p.state, p.pct)}</strong>.</> : null}</p>
+                <ul className="mk-list">
+                  {intel.alerts.map(x => (
+                    <li key={x.id}>
+                      <span>{ALERT_META[x.type]?.label || x.type}{x.pct != null ? ` ${signed(Math.round(x.pct))}` : ''}</span>
+                      <span className="mk-list-mid muted">{x.price != null ? `${x.prev_price != null ? `${eur0(x.prev_price)} → ` : ''}${eur0(x.price)}` : ''}{x.rule ? ` · ${x.rule}` : ''}</span>
+                      <span className="muted">{timeAgo(x.at)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+        </Fold>
+        <a className="mk-link pl-open" href={intel.game_url} target="_blank" rel="noopener noreferrer">Full deep-dive in Intelligence ↗</a>
+        {local?.url ? <a className="mk-link pl-open" href={local.url} target="_blank" rel="noopener noreferrer">Open on StubHub ↗</a> : null}
+      </section>
+    </>
+  );
+}
+
+function Fold({ title, count, children }) {
+  return <details className="pl-fold"><summary>{title}{count != null ? <span className="muted"> ({count})</span> : null}</summary>{children}</details>;
+}
+
+function Stat({ label, move, value, sub }) {
+  return (
+    <div className="mk-chip">
+      <span className="mk-chip-label">{label}</span>
+      <span className="mk-chip-val">{move ? <><span className={`pl-ink-${move.dir}`} aria-hidden="true">{DIR[move.dir].icon}</span> {signed(move.pct)}</> : value ?? '—'}</span>
+      <span className="mk-chip-sub">{sub}</span>
+    </div>
+  );
+}
+
+/** The answer (same words as the panel), the three numbers behind it, and the path. */
+function PulseSection({ intel }) {
+  const [days, setDays] = useState(14);
+  const p = intel.pulse;
+  if (!p) return <section className="mk-section"><div className="mk-unknown">Direction unknown · {intel.pulse_error}</div></section>;
+  const known = p.state !== 'unknown';
   return (
     <section className="mk-section">
-      <div className="mk-section-head">
-        <h3>Intelligence</h3>
-        <a className="mk-link" href={intel.game_url} target="_blank" rel="noopener noreferrer">Full deep-dive ↗</a>
+      <div className="pl-hero">
+        <PulseTag state={p.state} pct={p.pct} big />
+        <div className="pl-hero-sub">
+          {known ? <>StubHub price level went from <strong>{eur0(p.from)}</strong> to <strong>{eur0(p.to)}</strong> in {daysText(p.windowHours)}</>
+            : 'Needs at least two days of scans to say where the price is going'}
+        </div>
       </div>
-
-      {card ? (
-        <>
-          <div className={`mk-reco mk-reco-${reco?.action || 'none'}`}>
-            <div className="mk-reco-action">{ACTION_LABEL[reco?.action] || 'No call'}</div>
-            {reco?.why?.length ? <ul>{reco.why.map((w, i) => <li key={i}>{w}</li>)}</ul> : null}
-            {reco?.caveat ? <div className="mk-reco-caveat">{reco.caveat}</div> : null}
-            {reco?.basis === 'none' ? <div className="mk-reco-caveat">No fresh StubHub floor, so no recommendation.</div> : null}
-          </div>
-          <div className="mk-channels">
-            <Channel name="StubHub" ch={ch.stubhub}>
-              {ch.stubhub?.floorEur != null ? <>Floor <strong>{eur0(ch.stubhub.floorEur)}</strong></> : 'Floor unknown'}
-              {ch.stubhub?.listings != null ? ` · ${ch.stubhub.listings} listed` : ''}
-              {ch.stubhub?.changePct6h != null ? <span className={pctClass(ch.stubhub.changePct6h, 5)}> · {pctText(ch.stubhub.changePct6h)} 6h</span> : null}
-            </Channel>
-            {/* tixdata deliberately not shown: Omri dropped it (2026-12-15), its feed died 2026-09-09. */}
-            <Channel name="LiveFootballTickets" ch={ch.lft}>
-              {ch.lft?.floorEur != null ? <>Floor <strong>{eur0(ch.lft.floorEur)}</strong></> : 'Floor unknown'}
-              {ch.lft?.premiumPct != null ? ` · ${ch.lft.premiumPct > 0 ? '+' : ''}${ch.lft.premiumPct}% vs StubHub` : ''}
-            </Channel>
-            <Channel name="WhatsApp brokers" ch={ch.whatsapp}>
-              {ch.whatsapp?.signals24h != null ? `${ch.whatsapp.signals24h} signals 24h` : 'Signals unknown'}
-              {ch.whatsapp?.wtb != null ? ` · ${ch.whatsapp.wtb} buy / ${ch.whatsapp.wts ?? 0} sell` : ''}
-              {ch.whatsapp?.topBidEur != null ? <> · top bid <strong>{eur0(ch.whatsapp.topBidEur)}</strong></> : null}
-            </Channel>
-          </div>
-        </>
-      ) : <div className="mk-unknown">Market card unknown · {intel.card_error}</div>}
-
-      <h4>Your listings vs the market</h4>
-      <MyZones intel={intel} />
-
-      <h4>Market by day</h4>
-      {intel.days == null ? <div className="mk-unknown">Unknown · {intel.days_error}</div> : <DaysTable data={intel.days} />}
-
-      <h4>Alerts for this game</h4>
-      {intel.alerts == null ? <div className="mk-unknown">Unknown · {intel.alerts_error}</div>
-        : intel.alerts.length === 0 ? <p className="muted">No alerts sent for this game.</p>
-        : (
-          <ul className="mk-list">
-            {intel.alerts.map(a => (
-              <li key={a.id}>
-                <AlertBadge type={a.type} pct={a.pct} signals={a.signals} />
-                <span className="mk-list-mid">{a.price != null ? eur0(a.price) : ''}{a.pct != null ? <span className={pctClass(a.pct, 1)}> {pctText(a.pct)}</span> : null}{a.rule ? <span className="muted"> · {a.rule}</span> : null}</span>
-                <span className="muted">{timeAgo(a.at)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-
+      {!p.confirmed ? <div className="pl-note">One-scan jump. The next scan will settle it.</div> : null}
+      {p.stale ? <div className="pl-note">Last scanned {timeAgo(p.at)}, so this may be out of date.</div> : null}
+      <div className="mk-chips">
+        <Stat label={known ? daysText(p.windowHours) : '7 days'} move={known ? { dir: p.state, pct: p.pct } : null} sub={known ? `${eur0(p.from)} → ${eur0(p.to)}` : 'not enough scans'} />
+        <Stat label="24 hours" move={p.day} sub={p.day ? `${eur0(p.day.from)} → ${eur0(p.day.to)}` : 'no scan a day ago'} />
+        <div className="mk-chip">
+          <span className="mk-chip-label">Tickets for sale</span>
+          <span className="mk-chip-val">{p.tickets != null ? p.tickets.toLocaleString('en-US') : '—'}</span>
+          <span className="mk-chip-sub">{p.supply ? (p.supply.dir === 'flat' ? 'about the same' : `${Math.abs(p.supply.pct)}% ${p.supply.pct > 0 ? 'more' : 'fewer'}`) + ` in ${daysText(p.supply.hours)}` : 'change unknown'}</span>
+        </div>
+      </div>
+      <div className="pl-range" role="group" aria-label="Chart range">
+        {[[7, '7 days'], [14, '14 days'], [0, 'All']].map(([d, l]) => (
+          <button key={d} type="button" aria-pressed={days === d} onClick={() => setDays(d)}>{l}</button>
+        ))}
+      </div>
+      {intel.series ? <LevelChart series={intel.series} fromAt={p.fromAt} days={days} /> : <div className="mk-unknown">Chart unknown · {intel.series_error}</div>}
+      <p className="muted mk-range">
+        Price level = the price the cheapest 10% of all StubHub tickets are at or below. Shaded = the days compared above.
+        It says what happened, not what will: in our own history the next two days went the same way only about half the time.
+      </p>
     </section>
   );
 }
@@ -178,6 +238,7 @@ export default function MarketDrawer() {
   const fx = data?.fixture;
   const local = data?.local;
   const st = local?.stats;
+  const tracked = !!data?.intel?.tracked;
 
   return (
     <>
@@ -193,9 +254,10 @@ export default function MarketDrawer() {
 
         {error ? <div className="error-box">{error}</div> : !data ? <div className="loading">Loading…</div> : (
           <div className="mk-drawer-body">
-            {fx.is_hot && fx.hot_reason ? <div className="mk-hot">{fx.hot_reason}</div> : null}
+            {/* A StubHub-made hot reason is a from-price move: next to the direction it is a second opinion. */}
+            {fx.is_hot && fx.hot_reason && !(tracked && fx.hot_source === 'stubhub') ? <div className="mk-hot">Hot tag: {fx.hot_reason}</div> : null}
 
-            <section className="mk-section">
+            {tracked ? null : <section className="mk-section">
               {!local.has_stubhub ? (
                 <p className="muted">No StubHub event is matched to this fixture yet, so there is no price history. Matching runs every 6 hours for English clubs' games.</p>
               ) : !st ? (
@@ -206,7 +268,7 @@ export default function MarketDrawer() {
                     <div>
                       <div className="mk-price">{eur0(st.latest.price)}</div>
                       <div className="muted">
-                        StubHub from-price, before fees
+                        Cheapest single ticket on StubHub, before fees
                         {st.latest.tickets != null ? ` · ${st.latest.tickets} tickets listed` : ''}
                         {st.stale ? <span className="mk-stale"> · as of {timeAgo(st.latest.at)}</span> : ` · ${timeAgo(st.latest.at)}`}
                       </div>
@@ -225,9 +287,9 @@ export default function MarketDrawer() {
                   </div>
                 </>
               )}
-            </section>
+            </section>}
 
-            <IntelSection intel={data.intel} shUrl={data.local?.url} gameName={data.fixture ? `${data.fixture.home_team} vs ${data.fixture.away_team}` : ''} />
+            <IntelSection intel={data.intel} local={local} gameName={data.fixture ? `${data.fixture.home_team} vs ${data.fixture.away_team}` : ''} />
           </div>
         )}
       </aside>
@@ -242,25 +304,27 @@ function MyZones({ intel }) {
   if (!mine.zones?.length) return <p className="muted">You have no active StubHub listing for this game.</p>;
   return (
     <>
-      <table className="mk-days my-zones">
-        <thead><tr><th>Zone</th><th>Qty</th><th>Your price</th><th>Rank</th><th>Floor</th><th>vs floor</th></tr></thead>
-        <tbody>
-          {mine.zones.map(z => {
-            const g = gapPct(z);
-            return (
-              <tr key={z.zone}>
-                <td>{z.zone}</td>
-                <td>{z.qty}</td>
-                <td>{eur0(z.priceEur)}</td>
-                <td>{z.rank != null ? `#${z.rank} of ${z.comparableCount}` : '—'}</td>
-                <td>{z.floorEur != null ? eur0(z.floorEur) : '—'}</td>
-                <td className={g == null ? '' : g > 15 ? 'my-pos-above' : ''}>{g == null ? '—' : `${g > 0 ? '+' : ''}${g}%`}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-      <p className="muted mk-range">Your listings come from your StubHub seller account (last sync {intel.mine_synced_at ? new Date(intel.mine_synced_at).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' }) : 'unknown'}). Rank and floor compare listings in the same zone and quantity.</p>
+      <ul className="pl-zones">
+        {mine.zones.map(z => {
+          const g = gapPct(z);
+          const t = zoneTrend(intel.pulse, z);
+          return (
+            <li key={z.zone}>
+              <span className="ip-row-top">
+                <strong>{z.zone}</strong>
+                {t?.move ? <PulseTag state={t.move.dir} pct={t.move.pct} /> : <span className="muted">Trend: {zoneNoTrend(t)}</span>}
+              </span>
+              <span>
+                You: {eur0(z.priceEur)} x{z.qty}
+                {z.rank != null ? <> · <strong>#{z.rank}</strong> of {z.comparableCount + 1}</> : ' · rank unknown'}
+                {z.rank === 1 ? ' · you are the cheapest' : g != null ? ` · cheapest ${eur0(z.floorEur)}, you are ${g}% above` : ''}
+              </span>
+              {t?.move ? <span className="muted">10 cheapest rivals: {eur0(t.move.from)} → {eur0(t.move.to)} in {daysText(t.move.hours)}</span> : null}
+            </li>
+          );
+        })}
+      </ul>
+      <p className="muted mk-range">Each zone follows only the listings that compete with yours, so it can go the other way than the whole market. Your listings come from your StubHub seller account (last sync {intel.mine_synced_at ? new Date(intel.mine_synced_at).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' }) : 'unknown'}).</p>
     </>
   );
 }
