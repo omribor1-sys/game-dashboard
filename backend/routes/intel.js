@@ -191,7 +191,7 @@ router.get('/fixture/:id', async (req, res) => {
   // events, "sold" that is not a sale, phantom ~100% swings from mixing per-ticket and
   // per-transaction prices). The chart uses this app's own StubHub log instead. Add them
   // back once the radar's Phase 2 rebuild lands.
-  const [pulses, history, card, alerts, days, pos] = await Promise.all([
+  const [pulses, history, card, alerts, days, pos, forecast] = await Promise.all([
     allPulses(),
     intelGet(`/api/market/game/${id}/pulse`, { ttlMs: 10 * 60e3 }),
     intelGet(`/api/games/${id}/market-card`),
@@ -200,6 +200,8 @@ router.get('/fixture/:id', async (req, res) => {
     // and real sales. The clean series, unlike the price_snapshots inference.
     intelGet(`/api/market/game/${id}/days`),
     intelGet('/api/market/my-position', { ttlMs: 2 * 60e3 }),
+    // Where the price is probably heading, decided by the radar (market/forecast.ts). Shown as is.
+    intelGet(`/api/market/game/${id}/forecast`),
   ]);
   const pulse = pulses.ok ? pulses.data.find(p => p.gameId === g.id) : null;
   res.json({
@@ -209,6 +211,7 @@ router.get('/fixture/:id', async (req, res) => {
       pulse: pulse ? slimPulse(pulse) : null,
       pulse_error: pulses.ok ? (pulse ? null : 'the radar has no price scans for this game') : pulses.error,
       series: history.ok ? history.data.series : null, series_error: history.error,
+      forecast: forecast.ok ? forecast.data : null, forecast_error: forecast.error,
       url: publicUrl(), game_id: g.id, game_name: g.name,
       game_url: `${publicUrl()}/game.html?id=${id}`,
       card: card.ok ? card.data : null, card_error: card.error,

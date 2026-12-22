@@ -4,6 +4,7 @@ import { pctText, pctClass, timeAgo, ALERT_META, gapPct } from '../../lib/market
 import { DIR, daysText, signed, headline, zoneTrend, zoneNoTrend } from '../../lib/pulse';
 import PulseTag from './PulseTag';
 import LevelChart from './LevelChart';
+import ForecastSection from './ForecastSection';
 import { useMarket } from '../../context/MarketContext';
 import PriceChart from './PriceChart';
 import DaysTable from './DaysTable';
@@ -86,6 +87,7 @@ function IntelSection({ intel, local, gameName }) {
   return (
     <>
       <PulseSection intel={intel} />
+      <ForecastSection data={intel.forecast} error={intel.forecast_error} />
 
       <section className="mk-section">
         <h3>Your listings</h3>
