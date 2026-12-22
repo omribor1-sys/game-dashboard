@@ -304,7 +304,7 @@ async function detectStubhubHot() {
       if (base && base.tickets) parts.push(`listed tickets ${base.tickets} → ${j.e.tickets}`);
       const reason = pct > 0
         ? `📈 StubHub rising: ${parts.join(', ')}`
-        : `📉 StubHub dropping - buying opportunity: ${parts.join(', ')}`;
+        : `📉 StubHub dropping: ${parts.join(', ')}`;
       const row = { name: j.e.name, kickoff_utc: j.e.kickoff_utc, from: j.e.min_price, change_pct: pct, reason, url: j.e.url };
       if (!j.fx) { summary.unmatched_jumps.push(row); continue; }
       // Manual and odds flags stay as they are; the price columns still show the jump.
