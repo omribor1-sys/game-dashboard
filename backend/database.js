@@ -35,6 +35,8 @@ try { db.exec("ALTER TABLE games ADD COLUMN profit_split TEXT"); } catch (_) {}
 // Hot Games (curated high-demand fixtures) — persist across syncs; sync never touches these.
 try { db.exec("ALTER TABLE fixtures ADD COLUMN is_hot INTEGER DEFAULT 0"); } catch (_) {}
 try { db.exec("ALTER TABLE fixtures ADD COLUMN hot_reason TEXT"); } catch (_) {}
+// Reasons stored before 2026-12-23 told Omri to buy; keep the numbers, drop the advice.
+try { db.exec("UPDATE fixtures SET hot_reason = REPLACE(hot_reason, ' - buying opportunity', '') WHERE hot_reason LIKE '% - buying opportunity%'"); } catch (_) {}
 try { db.exec("ALTER TABLE fixtures ADD COLUMN hot_tier TEXT"); } catch (_) {}
 
 db.exec(`
