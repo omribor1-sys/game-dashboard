@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { headline, daysText, signed, zoneTrend, zoneNoTrend, movingZones } from './pulse.js';
+import { headline, daysText, signed, zoneTrend, zoneNoTrend, movingZones, bestRank } from './pulse.js';
 
 assert.strictEqual(headline('down', -10), 'Falling 10%');
 assert.strictEqual(headline('flat', -3), 'Stable');         // a small number never dresses up as a move
@@ -18,4 +18,6 @@ assert.strictEqual(zoneTrend(p, { zone: 'longside lower', comparator: 'q2|togeth
 assert.strictEqual(zoneTrend(p, { zone: 'Shortside Upper' }), null);
 assert.strictEqual(zoneNoTrend(p.zones[2]), 'only 12 rivals, too few');
 assert.strictEqual(movingZones(p).length, 1);
+assert.strictEqual(bestRank({ zones: [{ rank: null }, { rank: 6 }, { rank: 3 }] }).rank, 3);
+assert.strictEqual(bestRank(null), null);
 console.log('pulse.test: all assertions passed');

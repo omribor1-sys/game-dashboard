@@ -35,3 +35,6 @@ export const movingZones = (pulse) => (pulse.zones || []).filter(z => z.move)
   .sort((a, b) => Math.abs(b.move.pct) - Math.abs(a.move.pct));
 
 export const isMine = (g) => !!(g.mine && g.mine.qty);
+
+/** My zone with the best place, or null when none is ranked. */
+export const bestRank = (mine) => (mine?.zones || []).filter(z => z.rank != null).sort((a, b) => a.rank - b.rank)[0] || null;

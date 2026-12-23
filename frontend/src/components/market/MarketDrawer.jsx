@@ -299,6 +299,13 @@ export default function MarketDrawer() {
   );
 }
 
+/** Why one of my listings has no rank (gameyield-intelligence market/my-zones.ts). */
+const UNSEEN = {
+  new: 'new, rank after the next scan',
+  hidden: 'not seen in the last scan, check that buyers can see it',
+  old_scan: 'last scan is over 2 days old',
+};
+
 /** Every zone I list in: qty, my price, rank among comparable listings, the comparable floor. */
 function MyZones({ intel }) {
   const mine = intel.mine;
@@ -318,9 +325,13 @@ function MyZones({ intel }) {
               </span>
               <span>
                 You: {eur0(z.priceEur)} x{z.qty}
-                {z.rank != null ? <> · <strong>#{z.rank}</strong> of {z.comparableCount + 1}</> : ' · rank unknown'}
+                {z.rank != null ? <> · <strong>#{z.rank}</strong> of {z.comparableCount + 1}</> : ` · ${UNSEEN[z.unseen?.[0]?.why] || 'rank unknown'}`}
                 {z.rank === 1 ? ' · you are the cheapest' : g != null ? ` · cheapest ${eur0(z.floorEur)}, you are ${g}% above` : ''}
               </span>
+              {z.scanPriceEur != null ? <span className="muted">You changed the price after the scan (was {eur0(z.scanPriceEur)}). The rank is at your new price, against the rivals of that scan.</span> : null}
+              {(z.unseen || []).filter(u => !(z.rank == null && z.unseen.length === 1)).map((u, i) => (
+                <span className="muted" key={i}>Also yours: {eur0(u.priceEur)} x{u.qty}, {UNSEEN[u.why] || UNSEEN.hidden}</span>
+              ))}
               {t?.move ? <span className="muted">10 cheapest rivals: {eur0(t.move.from)} → {eur0(t.move.to)} in {daysText(t.move.hours)}</span> : null}
             </li>
           );
