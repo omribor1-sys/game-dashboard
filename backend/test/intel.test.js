@@ -121,4 +121,34 @@ if (_slimAlert) {
   throw new Error('routes/intel failed to load');
 }
 
-console.log('intel tests passed');
+// ── pulse: arranges the radar's answer, never changes it ─────────────────────
+const { sortPulses, countPulses, slimPulse } = require('../utils/pulse');
+const ps = [
+  { gameId: 'flat', state: 'flat', pct: -4, kickoff: '2026-12-26T15:00:00Z' },
+  { gameId: 'none', state: 'unknown', pct: null, kickoff: '2026-12-26T15:00:00Z' },
+  { gameId: 'up', state: 'up', pct: 7, kickoff: '2026-12-26T15:00:00Z' },
+  { gameId: 'down', state: 'down', pct: -23, kickoff: '2026-12-30T15:00:00Z', he: { title: 'x' }, en: { title: 'Falling' } },
+];
+assert.deepStrictEqual(sortPulses(ps).map(p => p.gameId), ['down', 'up', 'flat', 'none']);
+assert.deepStrictEqual(countPulses(ps), { down: 1, up: 1, flat: 1, unknown: 1 });
+assert.deepStrictEqual(Object.keys(slimPulse(ps[3])).sort(), ['en', 'gameId', 'kickoff', 'pct', 'state']);
+
+// A failing radar keeps its last good answer with its real age; without keepMs it is unknown.
+(async () => {
+  process.env.GY_INTEL_TOKEN = 'test';
+  const { intelGet, clearCache } = require('../services/intel-client');
+  const realFetch = global.fetch;
+  clearCache();
+  global.fetch = async () => new Response('[1]', { status: 200 });
+  const first = await intelGet('/x', { ttlMs: 0, keepMs: 60e3 });
+  global.fetch = async () => new Response('', { status: 500 });
+  const kept = await intelGet('/x', { ttlMs: 0, keepMs: 60e3 });
+  assert.deepStrictEqual([kept.ok, kept.data, kept.error, kept.fetched_at], [true, [1], 'Intelligence HTTP 500', first.fetched_at]);
+  global.fetch = async () => new Response('[1]', { status: 200 });
+  await intelGet('/y', { ttlMs: 0 });
+  global.fetch = async () => new Response('', { status: 500 });
+  const dropped = await intelGet('/y', { ttlMs: 0 });
+  assert.deepStrictEqual([dropped.ok, dropped.data], [false, null]);
+  global.fetch = realFetch;
+  console.log('intel tests passed');
+})().catch(e => { console.error(e); process.exit(1); });

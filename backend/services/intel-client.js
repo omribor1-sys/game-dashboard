@@ -19,10 +19,15 @@ function publicUrl() {
   return (process.env.GY_INTEL_PUBLIC_URL || 'https://gameyield-cloud.fly.dev').replace(/\/$/, '');
 }
 
-async function intelGet(path, { ttlMs = 60e3 } = {}) {
+/**
+ * keepMs: when the radar fails, keep serving the last good answer this long. It comes back
+ * ok:true WITH the error and its real `fetched_at`, so the screen says how old it is.
+ */
+async function intelGet(path, { ttlMs = 60e3, keepMs = 0 } = {}) {
   if (!configured()) return { ok: false, data: null, error: 'GY_INTEL_TOKEN not set on game-dashboard' };
   const hit = cache.get(path);
   if (hit && Date.now() - hit.at < ttlMs) return hit.value;
+  const good = hit && hit.value.ok ? hit.value : null;
 
   let value;
   try {
@@ -41,14 +46,16 @@ async function intelGet(path, { ttlMs = 60e3 } = {}) {
       if (body && !Array.isArray(body) && body.available === false) {
         value = { ok: false, data: null, error: `Intelligence: ${body.error || 'unavailable'}` };
       } else {
-        value = { ok: true, data: body, error: null };
+        value = { ok: true, data: body, error: null, fetched_at: new Date().toISOString() };
       }
     }
   } catch (e) {
     value = { ok: false, data: null, error: e.name === 'TimeoutError' ? 'Intelligence timed out' : `Intelligence unreachable: ${e.message}` };
   }
+  const failed = !value.ok;
+  if (failed && good && Date.now() - Date.parse(good.fetched_at) < keepMs) value = { ...good, error: value.error };
   // Failures are cached briefly too, so a dead radar does not stall every page load.
-  cache.set(path, { at: Date.now() - (value.ok ? 0 : ttlMs - 15e3), value });
+  cache.set(path, { at: Date.now() - (failed ? ttlMs - 15e3 : 0), value });
   return value;
 }
 

@@ -2,8 +2,9 @@
 
 // /api/intel/* — GameYield Intelligence inside the dashboard (behind the dashboard login).
 //
-//   GET /api/intel/overview        side panel: radar status, alert levels, latest alerts,
-//                                  biggest StubHub movers (local data, works when radar is down)
+//   GET /api/intel/overview        side panel: every radar game with its one direction (utils/pulse.js),
+//                                  past alerts, from-price moves of games the radar does not
+//                                  follow (local data, works when the radar is down)
 //   GET /api/intel/fixture/:id     one game: local price history + trend stats, and when the
 //                                  radar tracks it, its market card and its alerts
 //
@@ -15,6 +16,7 @@ const db = require('../database');
 const { intelGet, configured, publicUrl } = require('../services/intel-client');
 const { trendStats } = require('../utils/price-trend');
 const { intelGameForFixture, fixtureIndex } = require('../utils/intel-match');
+const { sortPulses, countPulses, slimPulse } = require('../utils/pulse');
 const { toUkLocalString } = require('../utils/fixtures-format');
 
 const router = express.Router();
@@ -97,9 +99,13 @@ const candidateFixtures = () => db.prepare(
   `SELECT id, home_team, away_team, kickoff_utc, sh_event_id FROM fixtures
    WHERE kickoff_utc >= ?`).all(new Date(Date.now() - 2 * 864e5).toISOString());
 
+// The panel and the drawer read the direction from this one cached answer, so they cannot
+// disagree. Games are scanned 1-3 times a day; 10 minutes is plenty and keeps radar DB traffic low.
+const allPulses = () => intelGet('/api/market/pulse', { ttlMs: 10 * 60e3, keepMs: 6 * 3600e3 });
+
 router.get('/overview', async (req, res) => {
-  const [kpis, alerts, games, pos] = await Promise.all([
-    intelGet('/api/market/kpis'),
+  const [pulses, alerts, games, pos] = await Promise.all([
+    allPulses(),
     intelGet('/api/market/alerts?limit=60'),
     intelGet('/api/games', { ttlMs: 5 * 60e3 }),
     intelGet('/api/market/my-position', { ttlMs: 2 * 60e3 }),
@@ -110,38 +116,35 @@ router.get('/overview', async (req, res) => {
   const idx = games.ok ? fixtureIndex(games.data, candidateFixtures()) : new Map();
   const fid = (gameId) => idx.get(String(gameId)) ?? null;
 
-  // Movers: upcoming games whose StubHub from-price moved most, from our own 6h log.
+  // The radar can keep a game "active" for a while after kickoff. Finished games are noise.
+  const tracked = pulses.ok
+    ? sortPulses(pulses.data.filter(p => !isPast(p.kickoff)))
+        .map(p => ({ ...slimPulse(p), fixture_id: fid(p.gameId), mine: mine(p.gameId) }))
+    : null;
+
+  // Movers: upcoming games whose StubHub from-price moved most, from our own 6h log. Only games
+  // the radar does not follow: for those it does, this is a second, noisier opinion.
   // Thin markets (<20 tickets) move on one listing, so they are left out, like the HOT flag.
+  const followed = new Set([...idx.values()]);
   const movers = db.prepare(`
     SELECT id, home_team, away_team, kickoff_utc, competition_code, sh_min_price, sh_tickets,
            sh_change_pct, sh_change_days, sh_checked_at
     FROM fixtures
     WHERE kickoff_utc > ? AND sh_change_pct IS NOT NULL AND COALESCE(sh_tickets,0) >= 20
       AND sh_checked_at > ?   -- a fixture StubHub stopped updating is not a current move
-    ORDER BY ABS(sh_change_pct) DESC LIMIT 8`).all(new Date().toISOString(), new Date(Date.now() - 18 * 3600e3).toISOString())
+    ORDER BY ABS(sh_change_pct) DESC LIMIT 60`).all(new Date().toISOString(), new Date(Date.now() - 18 * 3600e3).toISOString())
+    .filter(r => !followed.has(r.id)).slice(0, 8)
     .map(r => ({ ...r, kickoff_local: toUkLocalString(r.kickoff_utc) }));
-
-  // The radar can keep a game "active" for a while after kickoff. Finished games are noise
-  // here, so drop them and recount the levels from what is left.
-  const tracked = kpis.ok
-    ? kpis.data.games.filter(g => !isPast(g.eventDate)).map(g => ({ ...g, fixture_id: fid(g.gameId), mine: mine(g.gameId) }))
-    : null;
-  const levels = tracked ? {
-    ...kpis.data.global,
-    totalActive: tracked.length,
-    alertCounts: tracked.reduce((c, g) => { c[g.alertLevel] = (c[g.alertLevel] || 0) + 1; return c; },
-      { red: 0, orange: 0, yellow: 0 }),
-  } : null;
 
   res.json({
     intel: {
       configured: configured(),
       url: publicUrl(),
-      ok: kpis.ok,
-      error: kpis.error,
-      checked_at: new Date().toISOString(),
+      ok: pulses.ok,
+      error: pulses.error,          // set together with ok:true = last good answer, see checked_at
+      checked_at: pulses.fetched_at || new Date().toISOString(),
     },
-    levels,
+    counts: tracked ? countPulses(tracked) : null,
     // match_ok false = we could not read the radar's game list, so "not on the board" is unknown
     match_ok: games.ok,
     tracked,
@@ -188,18 +191,28 @@ router.get('/fixture/:id', async (req, res) => {
   // events, "sold" that is not a sale, phantom ~100% swings from mixing per-ticket and
   // per-transaction prices). The chart uses this app's own StubHub log instead. Add them
   // back once the radar's Phase 2 rebuild lands.
-  const [card, alerts, days, pos] = await Promise.all([
+  const [pulses, history, card, alerts, days, pos, forecast] = await Promise.all([
+    allPulses(),
+    intelGet(`/api/market/game/${id}/pulse`, { ttlMs: 10 * 60e3 }),
     intelGet(`/api/games/${id}/market-card`),
     intelGet(`/api/market/alerts?gameId=${id}&limit=10`),
     // game_day: one row per 24h before kickoff, from the radar's listing ledger (sh_scrapes)
     // and real sales. The clean series, unlike the price_snapshots inference.
     intelGet(`/api/market/game/${id}/days`),
     intelGet('/api/market/my-position', { ttlMs: 2 * 60e3 }),
+    // Where the price is probably heading, decided by the radar (market/forecast.ts). Shown as is.
+    intelGet(`/api/market/game/${id}/forecast`),
   ]);
+  const pulse = pulses.ok ? pulses.data.find(p => p.gameId === g.id) : null;
   res.json({
     ...base,
     intel: {
-      ok: true, tracked: true, url: publicUrl(), game_id: g.id, game_name: g.name,
+      ok: true, tracked: true,
+      pulse: pulse ? slimPulse(pulse) : null,
+      pulse_error: pulses.ok ? (pulse ? null : 'the radar has no price scans for this game') : pulses.error,
+      series: history.ok ? history.data.series : null, series_error: history.error,
+      forecast: forecast.ok ? forecast.data : null, forecast_error: forecast.error,
+      url: publicUrl(), game_id: g.id, game_name: g.name,
       game_url: `${publicUrl()}/game.html?id=${id}`,
       card: card.ok ? card.data : null, card_error: card.error,
       alerts: alerts.ok ? groupAlerts(alerts.data.map(a => slimAlert(a, fx.id))) : null, alerts_error: alerts.error,

@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
-// One market layer for the whole app: the side panel (radar status, alerts, movers) and the
+// One market layer for the whole app: the side panel (direction of every game, past alerts) and the
 // per-game drawer can be opened from any page — Dashboard, Fixtures, Orders.
 const MarketCtx = createContext(null);
 
@@ -43,11 +43,13 @@ export function MarketProvider({ children }) {
   // Stable identities: the drawer's effects depend on closeFixture, and every fixture card
   // reads this context, so a new object per 2-minute poll would refetch and re-render all.
   const closeFixture = useCallback(() => setFixtureId(null), []);
+  const pulseByFixture = useMemo(
+    () => new Map((overview?.tracked || []).filter(g => g.fixture_id != null).map(g => [g.fixture_id, g])), [overview]);
   const value = useMemo(() => ({
-    fixtureId, openFixture: setFixtureId, closeFixture,
+    pulseByFixture, fixtureId, openFixture: setFixtureId, closeFixture,
     overview, overviewError, loadOverview,
     panelOpen, togglePanel,
-  }), [fixtureId, closeFixture, overview, overviewError, loadOverview, panelOpen, togglePanel]);
+  }), [pulseByFixture, fixtureId, closeFixture, overview, overviewError, loadOverview, panelOpen, togglePanel]);
   return <MarketCtx.Provider value={value}>{children}</MarketCtx.Provider>;
 }
 
@@ -59,17 +61,15 @@ export function useMarket() {
 
 /**
  * True when something the badge would count is unreadable: the dashboard API, the radar,
- * or its alert list. Then the toggle shows "!", never a silent 0.
+ * or its price list. Then the toggle shows "!", never a silent 0.
  */
 export function marketUnknown(overview, overviewError) {
   if (overviewError) return true;
   if (!overview || !overview.intel || !overview.intel.configured) return false;
-  return !overview.intel.ok || overview.alerts == null;
+  return !overview.intel.ok;
 }
 
-/** Alerts in the last 24h: the number on the panel toggle. */
-export function alertBadgeCount(overview, now = Date.now()) {
-  if (!overview) return 0;
-  const recent = (overview.alerts || []).filter(a => a.at && now - Date.parse(a.at) < 24 * 3600e3).length;
-  return recent;
+/** His games whose price level moved 5% or more in the last 24h: the number on the panel toggle. */
+export function movedToday(overview) {
+  return (overview?.tracked || []).filter(g => g.mine?.qty && g.day && g.day.dir !== 'flat').length;
 }
