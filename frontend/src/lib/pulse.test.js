@@ -18,6 +18,8 @@ assert.strictEqual(zoneTrend(p, { zone: 'longside lower', comparator: 'q2|togeth
 assert.strictEqual(zoneTrend(p, { zone: 'Shortside Upper' }), null);
 assert.strictEqual(zoneNoTrend(p.zones[2]), 'only 12 rivals, too few');
 assert.strictEqual(movingZones(p).length, 1);
+assert.strictEqual(movingZones({ ...p, mine: { zones: [{ zone: 'longside lower' }] } }).length, 1);
+assert.strictEqual(movingZones({ ...p, mine: { zones: [] } }).length, 0);
 assert.strictEqual(bestRank({ zones: [{ rank: null }, { rank: 6 }, { rank: 3 }] }).rank, 3);
 assert.strictEqual(bestRank(null), null);
 console.log('pulse.test: all assertions passed');

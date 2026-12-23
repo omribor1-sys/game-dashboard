@@ -387,9 +387,13 @@ function MyZones({ intel }) {
   if (mine == null) return <div className="mk-unknown">Unknown · {intel.mine_error}</div>;
   // StubHub's own payout for the listing at this price. Missing = not shown, never guessed.
   const payout = (z) => intel.card?.channels?.ftn?.mineStubhub?.find(m => m.zone === z.zone && Math.round(m.listEur) === Math.round(z.priceEur))?.payoutEur ?? null;
-  if (!mine.zones?.length) return <p className="muted">You have no active StubHub listing for this game.</p>;
+  const sold = (mine.sold || []).map((s, i) => (
+    <p className="mk-range" key={i}>Sold since the last sync: {s.zone}, {s.qty} at {eur0(s.priceEur)}{s.matched ? '' : '. Could not tell which listing, so none was removed here'}</p>
+  ));
+  if (!mine.zones?.length) return <>{sold}<p className="muted">You have no active StubHub listing for this game.</p></>;
   return (
     <>
+      {sold}
       <ul className="pl-zones">
         {mine.zones.map(z => {
           const g = gapPct(z);
