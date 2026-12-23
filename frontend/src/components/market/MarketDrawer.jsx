@@ -331,8 +331,9 @@ function MyFtn({ ftn }) {
             <span>
               You: {gbp(m.gbp)}{m.eur != null ? ` (${eur0(m.eur)})` : ''} x{m.qty}
               {m.rank != null ? <> · <strong>#{m.rank}</strong> among {RIVALS[m.kind]}</> : ' · rank unknown'}
-              {m.cheaperGbp != null && m.cheaperGbp < m.gbp ? ` · cheapest ${gbp(m.cheaperGbp)}` : ''}
+              {m.cheaperGbp != null && m.cheaperGbp < m.gbp ? ` · cheapest ${gbp(m.cheaperGbp)} (${m.cheaperBlock ? 'with block' : 'no block'})` : ''}
             </span>
+            {m.block && m.cheaperBlock === false && m.blockGbp != null ? <span className="muted">Cheapest other one with a block: {gbp(m.blockGbp)}</span> : null}
             {m.change ? <span className="muted">Price moved {gbp(m.change.fromGbp)} → {gbp(m.gbp)}, seen {m.change.ageMin < 120 ? `${m.change.ageMin}m` : `${Math.round(m.change.ageMin / 60)}h`} ago</span> : null}
             {m.atMin ? <span className="muted">FTN's automatic price can't follow the market below {gbp(m.minGbp)}.</span> : null}
           </li>
@@ -361,7 +362,7 @@ function Receive({ page }) {
                 <tr key={z.zone}>
                   <td>{z.zone}</td>
                   <td className={best === 's' ? 'mk-best' : ''}>{z.stubhubReceiveEur != null ? `≈${eur0(z.stubhubReceiveEur)}` : 'unknown'}</td>
-                  <td className={best === 'f' ? 'mk-best' : ''}>{z.ftnGbp == null ? 'none in the 50 cheapest' : <>{z.ftnEur != null ? eur0(z.ftnEur) : ''} <span className="muted">{gbp(z.ftnGbp)} · {z.ftnBlock ? 'block' : 'no block'}</span></>}</td>
+                  <td className={best === 'f' ? 'mk-best' : ''}>{z.ftnGbp == null ? 'not on the page' : <>{z.ftnEur != null ? eur0(z.ftnEur) : ''} <span className="muted">{gbp(z.ftnGbp)} · {z.ftnBlock ? 'block' : 'no block'}</span>{z.blockGbp != null ? <span className="muted"><br />with block: {z.blockEur != null ? eur0(z.blockEur) : ''} {gbp(z.blockGbp)}</span> : null}</>}</td>
                   <td className="muted">{z.singleGbp == null ? '-' : <>{z.singleEur != null ? eur0(z.singleEur) : ''} {gbp(z.singleGbp)}</>}</td>
                 </tr>
               );
@@ -369,7 +370,7 @@ function Receive({ page }) {
           </tbody>
         </table>
       </div>
-      <p className="muted mk-range">If you matched today's cheapest pair on each site. Singles are apart because they sell for less and are not your competition for a pair. StubHub after its fee, by what it pays you on this game (88% if you have no listing there). FTN takes nothing from you.</p>
+      <p className="muted mk-range">If you matched today's cheapest pair on each site. Singles are apart because they sell for less and are not your competition for a pair. StubHub after its fee, by what it pays you on this game (88% if you have no listing there). FTN takes nothing from you, and shows only the 50 cheapest listings of a page.</p>
     </section>
   );
 }
