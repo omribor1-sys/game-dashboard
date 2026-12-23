@@ -1,6 +1,6 @@
 import { money } from '../../lib/currency';
 import { pctText, pctClass, timeAgo, ALERT_META } from '../../lib/market';
-import { DIR, daysText, signed, headline, movingZones, isMine } from '../../lib/pulse';
+import { DIR, daysText, signed, headline, movingZones, isMine, bestRank } from '../../lib/pulse';
 import PulseTag from './PulseTag';
 import PulseSpark from './PulseSpark';
 import { useMarket } from '../../context/MarketContext';
@@ -12,7 +12,8 @@ const shortName = (n) => n.split(' - ')[0].replace(/\b(FC|AFC)\b ?/g, '').replac
 /** One game: which way, how much, his own area. Everything else is one click away. */
 function GameRow({ g, onOpen, external }) {
   const zones = movingZones(g);
-  const best = (g.zones || []).find(z => z.myRank != null);
+  // From the same rows as the drawer, so the rank is at the price I ask now.
+  const best = bestRank(g.mine);
   return (
     <li>
       <button className="ip-row pl-row" onClick={onOpen}>
@@ -34,7 +35,7 @@ function GameRow({ g, onOpen, external }) {
           ))}{zones.length > 2 ? ` · +${zones.length - 2} more` : ''}</span>
         ) : null}
         {isMine(g) ? (
-          <span className="ip-row-sub muted">{g.mine.qty} of yours listed{best ? ` · best rank #${best.myRank} of ${best.rivals + 1}` : ''}</span>
+          <span className="ip-row-sub muted">{g.mine.qty} of yours listed{best ? ` · best rank #${best.rank} of ${best.comparableCount + 1}` : ''}</span>
         ) : null}
         {!g.confirmed ? <span className="pl-note">One-scan jump, the next scan will settle it</span> : null}
         {g.stale ? <span className="pl-note">Last scanned {timeAgo(g.at)}</span> : null}
