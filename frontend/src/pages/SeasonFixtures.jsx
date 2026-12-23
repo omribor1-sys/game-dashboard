@@ -20,11 +20,14 @@ export default function SeasonFixtures() {
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState(null);
+  const [syncResult, setSyncResult] = useState(null);   // { ok, text } from the last Sync now
   const [editing, setEditing] = useState(null);
   const [mode, setMode] = useState('upcoming');   // 'upcoming' | 'past' | 'table'
 
   const isHot = competition === 'HOT';
   const isAll = competition === 'ALL';   // every competition; team filter spans league + cups
+  // Knockout cups have no league table; offering one only showed an empty page.
+  const isKnockoutCup = competition === 'FAC' || competition === 'EFL';
 
   const loadMeta = useCallback(() => {
     const calls = [fetch('/api/fixtures/competitions', { credentials: 'include' }).then(r => r.json())];
@@ -67,20 +70,27 @@ export default function SeasonFixtures() {
     setFilters({ team: '', month: '', homeAway: 'all', tracked: false });
   }
 
+  // Shows what the sync really did (source, rows read, new, updated). A sync that read
+  // nothing or failed is shown in red: it must never look like a success.
   async function syncNow() {
     setSyncing(true);
     setError(null);
+    setSyncResult(null);
     try {
-      await fetch('/api/fixtures/sync', {
+      const res = await fetch('/api/fixtures/sync', {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ competition_code: competition }),
       });
+      let body = null;
+      try { body = await res.json(); } catch (_) { /* not JSON */ }
+      const msg = (body && (body.message || body.error)) || `HTTP ${res.status}`;
+      setSyncResult({ ok: res.ok && !!body && body.ok === true, text: msg });
       loadMeta();
       loadFixtures();
     } catch (e) {
-      setError(e.message);
+      setSyncResult({ ok: false, text: `Sync failed: ${e.message}` });
     } finally {
       setSyncing(false);
     }
@@ -118,7 +128,7 @@ export default function SeasonFixtures() {
   const pastFixtures = fixtures.filter(isPast);
   const upcomingFixtures = fixtures.filter(f => !isPast(f));
   const showPast = mode === 'past';
-  const showTable = mode === 'table';
+  const showTable = mode === 'table' && !isKnockoutCup;
   const visible = showPast ? [...pastFixtures].reverse() : upcomingFixtures;   // past: newest first
   const pastProfit = pastFixtures.reduce((s, f) => s + (f.pnl ? f.pnl.net_profit || 0 : 0), 0);
 
@@ -143,7 +153,7 @@ export default function SeasonFixtures() {
           >
             {showPast ? '← Upcoming' : `⏮ Past games (${pastFixtures.length})`}
           </button>
-          {!isHot && !isAll && (
+          {!isHot && !isAll && !isKnockoutCup && (
             <button
               className={`btn ${showTable ? 'btn-primary' : 'btn-ghost'}`}
               onClick={() => setMode(m => (m === 'table' ? 'upcoming' : 'table'))}
@@ -184,6 +194,11 @@ export default function SeasonFixtures() {
       )}
 
       {error && <div className="error-box">{error}</div>}
+      {syncResult && (
+        <div className={syncResult.ok ? 'fx-sync-ok' : 'error-box'} role="status">
+          {syncResult.ok ? '✓ ' : '✗ '}{syncResult.text}
+        </div>
+      )}
 
       {showTable ? (
         <StandingsTable competition={competition} />

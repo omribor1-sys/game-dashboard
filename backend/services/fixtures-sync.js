@@ -121,9 +121,10 @@ async function syncFixtures(options = {}) {
   for (let i = 0; i < seasons.length; i++) {
     const season = seasons[i];
     if (i > 0) await sleep(INTER_COMPETITION_DELAY_MS); // throttle between competitions
-    const result = { code: season.competition_code, inserted: 0, updated: 0, changed: 0, standings: 0, error: null };
+    const result = { code: season.competition_code, fetched: 0, inserted: 0, updated: 0, changed: 0, standings: 0, error: null };
     try {
       const matches = await fetchMatches(season.competition_code, season.source_season);
+      result.fetched = matches.length;
 
       // 1) upsert teams seen in this competition
       const seen = new Map();

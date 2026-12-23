@@ -33,7 +33,7 @@ export default function StandingsTable({ competition }) {
     return (
       <div className="fx-empty">
         <div className="fx-empty-icon">🏆</div>
-        <p>No table for this competition yet — run “Sync now”.</p>
+        <p>No league table stored for this competition. Tables come from football-data.org (domestic leagues) only.</p>
       </div>
     );
   }

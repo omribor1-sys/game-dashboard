@@ -278,3 +278,4 @@
 @media (prefers-reduced-motion: reduce) {
   .lt-indicator { transition: none; }
 }
+.fx-sync-ok { background: var(--green-light, #e8f7ef); color: var(--green, #1a7f4b); border: 1px solid var(--green, #1a7f4b); border-radius: 8px; padding: 12px 16px; font-size: 13px; margin-bottom: 16px; }

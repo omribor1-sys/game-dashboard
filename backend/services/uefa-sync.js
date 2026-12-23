@@ -86,12 +86,13 @@ function seasonIdFor(code) {
  * Pull every UEFA competition for the current season and upsert into fixtures.
  * @returns {{perCompetition:Array, totals:Object, errors:string[]}}
  */
-async function syncUefa() {
+async function syncUefa(opts = {}) {
   resetTeamIndex();
   const year = seasonYear();
   const summary = { season_year: year, perCompetition: [], totals: { inserted: 0, updated: 0, rescheduled: 0, unmatched: 0 }, errors: [] };
 
-  for (const comp of COMPETITIONS) {
+  const comps = opts.codes ? COMPETITIONS.filter(c => opts.codes.includes(c.code)) : COMPETITIONS;
+  for (const comp of comps) {
     const result = { code: comp.code, fetched: 0, inserted: 0, updated: 0, rescheduled: 0, unmatched: 0, error: null };
     const seasonId = seasonIdFor(comp.code);
     try {

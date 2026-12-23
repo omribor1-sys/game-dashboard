@@ -805,10 +805,27 @@ cron.schedule('40 6 * * *', async () => {
   }
 }, { timezone: 'UTC' });
 
+// 07:30 UTC, after every fixtures source has run (06:30 football-data, 06:40 UEFA, 06:50 cups):
+// check each competition really has fresh data and upcoming games. Silent when healthy.
+cron.schedule('30 7 * * *', async () => {
+  try {
+    const { checkFixturesHealth } = require('./services/fixtures-watchdog');
+    const h = checkFixturesHealth();
+    console.log('[cron] fixtures watchdog:', h.ok ? 'ok' : JSON.stringify(h.problems));
+    if (!h.ok) {
+      const { sendWhatsApp } = require('./services/whatsapp-notifier');
+      await sendWhatsApp(`⚠️ לוח המשחקים לא מסונכרן כמו שצריך:\n${h.problems.slice(0, 10).join('\n')}`);
+    }
+  } catch (e) {
+    console.error('[cron] fixtures watchdog failed:', e.message);
+  }
+}, { timezone: 'UTC' });
+
 cron.schedule('50 6 * * *', async () => {
   try {
-    const { syncSportsDb } = require('./services/sportsdb-sync');
-    const r = await syncSportsDb();
+    // ESPN, not TheSportsDB: the free SportsDB key caps a day at 3 events (see espn-sync.js).
+    const { syncEspnCups } = require('./services/espn-sync');
+    const r = await syncEspnCups();
     console.log('[cron] cups sync:', JSON.stringify(r.totals));
     // Unmatched team names mean cup fixtures exist that Omri's team filter cannot reach.
     // That is exactly the kind of gap that stays invisible unless it shouts.

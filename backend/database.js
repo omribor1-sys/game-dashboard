@@ -271,7 +271,7 @@ const _seedSeason = db.prepare(
 );
 for (const c of COMPETITIONS) { try { _seedSeason.run(...c); } catch (_) {} }
 try {
-  db.exec("UPDATE seasons SET source='thesportsdb' WHERE competition_code IN ('EFL','FAC')");
+  db.exec("UPDATE seasons SET source='espn' WHERE competition_code IN ('EFL','FAC')");
   db.exec("UPDATE seasons SET source='uefa' WHERE competition_code IN ('CL','UEL')");
 } catch (_) {}
 

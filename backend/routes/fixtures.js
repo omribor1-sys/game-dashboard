@@ -3,7 +3,6 @@
 const express = require('express');
 const db = require('../database');
 const { toUkLocalString, homeAwayClause } = require('../utils/fixtures-format');
-const { syncFixtures } = require('../services/fixtures-sync');
 
 const router = express.Router();
 
@@ -232,11 +231,16 @@ router.get('/', (req, res) => {
   })));
 });
 
-// POST /api/fixtures/sync-cups  → TheSportsDB competitions (Carabao Cup, Europa League)
+// POST /api/fixtures/sync-cups  → FA Cup + Carabao Cup from ESPN
+//   body (all optional): { from:'YYYY-MM-DD', to:'YYYY-MM-DD', retire_sportsdb:true }
+//   A backfill passes the season start as `from`; retire_sportsdb then removes the old
+//   truncated TheSportsDB rows in that window that ESPN did not take over.
 router.post('/sync-cups', async (req, res) => {
   try {
-    const { syncSportsDb } = require('../services/sportsdb-sync');
-    res.json(await syncSportsDb());
+    const { syncEspnCups } = require('../services/espn-sync');
+    const b = req.body || {};
+    const ymd = (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined);
+    res.json(await syncEspnCups({ from: ymd(b.from), to: ymd(b.to), retireSportsdb: b.retire_sportsdb === true }));
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -245,6 +249,14 @@ router.post('/sync-uefa', async (req, res) => {
   try {
     const { syncUefa } = require('../services/uefa-sync');
     res.json(await syncUefa());
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// GET /api/fixtures/health  → per competition: last sync age, upcoming games, problems.
+router.get('/health', (req, res) => {
+  try {
+    const { checkFixturesHealth } = require('../services/fixtures-watchdog');
+    res.json(checkFixturesHealth());
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -308,12 +320,15 @@ router.post('/detect-hot-stubhub', async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-// POST /api/fixtures/sync   body: { competition_code? }
+// POST /api/fixtures/sync   body: { competition_code? }  ("ALL" or empty = everything)
+// The "Sync now" button. Routes each competition to the source that writes it and
+// answers 502 when any of them failed or read nothing, so the page can say so.
 router.post('/sync', async (req, res) => {
   try {
-    const summary = await syncFixtures({ competition_code: req.body?.competition_code });
-    res.json(summary);
-  } catch (e) { res.status(500).json({ error: e.message }); }
+    const { syncCompetition } = require('../services/sync-competition');
+    const r = await syncCompetition(req.body?.competition_code);
+    res.status(r.ok ? 200 : 502).json(r);
+  } catch (e) { res.status(500).json({ ok: false, error: e.message, message: e.message }); }
 });
 
 // PUT /api/fixtures/:id  → manual edit of kickoff + ticket fields
