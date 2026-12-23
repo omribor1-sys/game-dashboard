@@ -369,7 +369,7 @@ function Receive({ page }) {
           </tbody>
         </table>
       </div>
-      <p className="muted mk-range">If you matched today's cheapest pair on each site. Singles are apart because they sell for less and are not your competition for a pair. StubHub after its fee, by your usual payout of 88%. FTN takes nothing from you.</p>
+      <p className="muted mk-range">If you matched today's cheapest pair on each site. Singles are apart because they sell for less and are not your competition for a pair. StubHub after its fee, by what it pays you on this game (88% if you have no listing there). FTN takes nothing from you.</p>
     </section>
   );
 }
