@@ -376,8 +376,8 @@ function Receive({ page }) {
 
 /** Why one of my listings has no rank (gameyield-intelligence market/my-zones.ts). */
 const UNSEEN = {
-  new: 'new, rank after the next scan',
-  hidden: 'not seen in the last scan, check that buyers can see it',
+  unscanned: 'active, not scanned yet',
+  gone: 'not in the last scan (sold or removed?)',
   old_scan: 'last scan is over 2 days old',
 };
 
@@ -407,7 +407,7 @@ function MyZones({ intel }) {
               </span>
               {z.scanPriceEur != null ? <span className="muted">You changed the price after the scan (was {eur0(z.scanPriceEur)}). The rank is at your new price, against the rivals of that scan.</span> : null}
               {(z.unseen || []).filter(u => !(z.rank == null && z.unseen.length === 1)).map((u, i) => (
-                <span className="muted" key={i}>Also yours: {eur0(u.priceEur)} x{u.qty}, {UNSEEN[u.why] || UNSEEN.hidden}</span>
+                <span className="muted" key={i}>Also yours: {eur0(u.priceEur)} x{u.qty}, {UNSEEN[u.why] || UNSEEN.unscanned}</span>
               ))}
               {t?.move ? <span className="muted">10 cheapest rivals: {eur0(t.move.from)} → {eur0(t.move.to)} in {daysText(t.move.hours)}</span> : null}
             </li>
