@@ -13,6 +13,9 @@ import Login from './pages/Login';
 import ResetPassword from './pages/ResetPassword';
 import SeasonFixtures from './pages/SeasonFixtures';
 import Eli from './pages/Eli';
+import { MarketProvider, useMarket, alertBadgeCount, marketUnknown } from './context/MarketContext';
+import IntelPanel from './components/market/IntelPanel';
+import MarketDrawer from './components/market/MarketDrawer';
 
 // ── Protected route wrapper ──────────────────────────────────────────────────
 
@@ -123,6 +126,10 @@ function Sidebar({ open, onClose }) {
             <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
             Season Fixtures
           </NavLink>
+
+          {/* ── Market (GameYield Intelligence, inside this dashboard) ── */}
+          <div className="sidebar-section-label" style={{ marginTop: 8 }}>Market</div>
+          <MarketNav onClose={onClose} />
         </div>
 
         <CurrencySwitch />
@@ -166,6 +173,51 @@ function Sidebar({ open, onClose }) {
   );
 }
 
+// ── Market nav: panel toggle with the 24h alert count, and the radar's own site ──
+
+function MarketNav({ onClose }) {
+  const { panelOpen, togglePanel, overview, overviewError } = useMarket();
+  const n = alertBadgeCount(overview);
+  const down = marketUnknown(overview, overviewError);
+  return (
+    <>
+      <button type="button" className={`nav-item nav-button ${panelOpen ? 'active' : ''}`}
+              onClick={() => { togglePanel(); onClose(); }} aria-pressed={panelOpen}>
+        <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>
+        Prices &amp; Alerts
+        {down ? <span className="nav-badge nav-badge-down" title="Prices or alerts could not be read right now">!</span>
+          : n > 0 ? <span className="nav-badge" title={`${n} alerts in the last 24h`}>{n}</span> : null}
+      </button>
+      <a className="nav-item" href={(overview && overview.intel && overview.intel.url) || 'https://gameyield-cloud.fly.dev'}
+         target="_blank" rel="noopener noreferrer" onClick={onClose}>
+        <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path d="M14 3h7v7M10 14L21 3M21 14v5a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h5"/></svg>
+        Intelligence ↗
+      </a>
+    </>
+  );
+}
+
+function MarketToggle() {
+  const { panelOpen, togglePanel, overview, overviewError } = useMarket();
+  if (panelOpen) return null;
+  const n = alertBadgeCount(overview);
+  const down = marketUnknown(overview, overviewError);
+  return (
+    <button className="market-toggle" onClick={() => togglePanel(true)} aria-label="Show prices and alerts panel">
+      📡 Prices &amp; Alerts{down ? <span className="nav-badge nav-badge-down">!</span> : n > 0 ? <span className="nav-badge">{n}</span> : null}
+    </button>
+  );
+}
+
+function Layout({ children }) {
+  const { panelOpen } = useMarket();
+  return (
+    <div className={`layout ${panelOpen ? 'intel-pinned' : ''}`}>
+      {children}
+    </div>
+  );
+}
+
 // ── App shell (inside AuthProvider) ──────────────────────────────────────────
 
 function AppShell() {
@@ -183,7 +235,8 @@ function AppShell() {
       {/* Protected routes */}
       <Route path="/*" element={
         <ProtectedRoute>
-          <div className="layout">
+          <MarketProvider>
+          <Layout>
             <button className="menu-toggle" onClick={() => setSidebarOpen(v => !v)} aria-label="Menu">
               <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
                 <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
@@ -203,7 +256,11 @@ function AppShell() {
                 <Route path="/fixtures" element={<SeasonFixtures />} />
               </Routes>
             </main>
-          </div>
+            <MarketToggle />
+            <IntelPanel />
+            <MarketDrawer />
+          </Layout>
+          </MarketProvider>
         </ProtectedRoute>
       } />
     </Routes>
