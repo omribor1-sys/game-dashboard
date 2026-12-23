@@ -10,6 +10,7 @@ import PriceChart from './PriceChart';
 import DaysTable from './DaysTable';
 
 const eur0 = (n) => money(n, { digits: 0 });
+const gbp = (n) => `£${Math.round(n * 100) / 100}`;
 // The radar writes some channel reasons in Hebrew; the drawer is English.
 const LFT_REASON = { 'אין רצפה מ־LFT': 'no fresh LFT price (last scrape failed or is too old)' };
 
@@ -91,8 +92,12 @@ function IntelSection({ intel, local, gameName }) {
 
       <section className="mk-section">
         <h3>Your listings</h3>
+        <h4>StubHub</h4>
         <MyZones intel={intel} />
+        {ch.ftn ? <><h4>FootballTicketNet</h4><MyFtn ftn={ch.ftn} /></> : null}
       </section>
+
+      {ch.ftn?.page?.zones.length ? <Receive page={ch.ftn.page} /> : null}
 
       <section className="mk-section">
         <Fold title="Cheapest prices and other markets">
@@ -107,6 +112,11 @@ function IntelSection({ intel, local, gameName }) {
               <Channel name="LiveFootballTickets" ch={ch.lft}>
                 {ch.lft?.floorEur != null ? <>Cheapest pair <strong>{eur0(ch.lft.floorEur)}</strong></> : 'Cheapest pair unknown'}
                 {lftGap != null ? <div className="muted">{lftGap === 0 ? 'same as' : `${Math.abs(lftGap)}% ${lftGap > 0 ? 'above' : 'below'}`} StubHub's pair</div> : null}
+              </Channel>
+              <Channel name="FootballTicketNet" ch={ch.ftn}>
+                {ch.ftn?.lowGbp != null ? <>Cheapest ticket <strong>{gbp(ch.ftn.lowGbp)}</strong>{ch.ftn.lowEur != null ? ` (${eur0(ch.ftn.lowEur)})` : ''}{ch.ftn.lowChangePct ? ` · ${signed(ch.ftn.lowChangePct)} since yesterday` : ''}</> : 'Cheapest ticket unknown'}
+                <div className="muted">Any quantity, so it may be a single. What the seller gets; the buyer pays about 30% more.</div>
+                {ch.ftn?.link ? <a className="mk-link" href={ch.ftn.link} target="_blank" rel="noopener noreferrer">Open on FTN ↗</a> : null}
               </Channel>
               <Channel name="WhatsApp brokers" ch={ch.whatsapp}>
                 {ch.whatsapp?.wtb != null ? `24h: ${ch.whatsapp.wtb} want to buy, ${ch.whatsapp.wts ?? 0} to sell`
@@ -299,10 +309,77 @@ export default function MarketDrawer() {
   );
 }
 
+const KIND = { pair: 'Pair', single: 'Single', set: 'Whole set' };
+const RIVALS = { pair: 'pairs', single: 'singles', set: 'sets' };
+
+/** My FTN listings, in pounds as I price them. What I list there is what I receive. */
+function MyFtn({ ftn }) {
+  const synced = ftn.mineSyncedAt ? new Date(ftn.mineSyncedAt).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' }) : null;
+  if (!synced) return <div className="mk-unknown">Unknown · your FTN seller page has not been read yet. Open it once in Chrome.</div>;
+  if (!ftn.mine.length) return <p className="muted">You have no active FTN listing for this game (last read {synced}).</p>;
+  return (
+    <>
+      <ul className="pl-zones">
+        {ftn.mine.map((m, i) => (
+          <li key={i}>
+            <span className="ip-row-top">
+              <strong>{m.zone}</strong>
+              <span className="mk-tag">{KIND[m.kind]}</span>
+              <span className="mk-tag">{m.block ? `Block ${m.block.replace(/\|/g, ' / ')}` : 'No block'}</span>
+              {m.atMin ? <span className="mk-stale">On your minimum</span> : null}
+            </span>
+            <span>
+              You: {gbp(m.gbp)}{m.eur != null ? ` (${eur0(m.eur)})` : ''} x{m.qty}
+              {m.rank != null ? <> · <strong>#{m.rank}</strong> among {RIVALS[m.kind]}</> : ' · rank unknown'}
+              {m.cheaperGbp != null && m.cheaperGbp < m.gbp ? ` · cheapest ${gbp(m.cheaperGbp)}` : ''}
+            </span>
+            {m.change ? <span className="muted">Price moved {gbp(m.change.fromGbp)} → {gbp(m.gbp)}, seen {m.change.ageMin < 120 ? `${m.change.ageMin}m` : `${Math.round(m.change.ageMin / 60)}h`} ago</span> : null}
+            {m.atMin ? <span className="muted">FTN's automatic price can't follow the market below {gbp(m.minGbp)}.</span> : null}
+          </li>
+        ))}
+      </ul>
+      <p className="muted mk-range">
+        Read from your FTN seller page {synced}. {ftn.page ? `Rank as of ${ftn.page.ageMin < 120 ? `${ftn.page.ageMin}m` : `${Math.round(ftn.page.ageMin / 60)}h`} ago.` : 'FTN shows rank and zone prices only on its game page:'}
+        {ftn.link ? <> <a className="mk-link" href={ftn.link} target="_blank" rel="noopener noreferrer">{ftn.page ? 'refresh it' : 'open it and they appear here'} ↗</a></> : null}
+      </p>
+    </>
+  );
+}
+
+/** Cheapest pair per zone on each site, as the money that reaches the seller. */
+function Receive({ page }) {
+  return (
+    <section className="mk-section">
+      <h3>What you would receive</h3>
+      <div className="mk-days-wrap">
+        <table className="mk-days">
+          <thead><tr><th>Per ticket</th><th>StubHub pair</th><th>FTN pair</th><th>FTN single</th></tr></thead>
+          <tbody>
+            {page.zones.map(z => {
+              const best = z.stubhubReceiveEur == null || z.ftnEur == null || z.stubhubReceiveEur === z.ftnEur ? null : z.stubhubReceiveEur > z.ftnEur ? 's' : 'f';
+              return (
+                <tr key={z.zone}>
+                  <td>{z.zone}</td>
+                  <td className={best === 's' ? 'mk-best' : ''}>{z.stubhubReceiveEur != null ? `≈${eur0(z.stubhubReceiveEur)}` : 'unknown'}</td>
+                  <td className={best === 'f' ? 'mk-best' : ''}>{z.ftnGbp == null ? 'none in the 50 cheapest' : <>{z.ftnEur != null ? eur0(z.ftnEur) : ''} <span className="muted">{gbp(z.ftnGbp)} · {z.ftnBlock ? 'block' : 'no block'}</span></>}</td>
+                  <td className="muted">{z.singleGbp == null ? '-' : <>{z.singleEur != null ? eur0(z.singleEur) : ''} {gbp(z.singleGbp)}</>}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="muted mk-range">If you matched today's cheapest pair on each site. Singles are apart because they sell for less and are not your competition for a pair. StubHub after its fee, by your usual payout of 88%. FTN takes nothing from you.</p>
+    </section>
+  );
+}
+
 /** Every zone I list in: qty, my price, rank among comparable listings, the comparable floor. */
 function MyZones({ intel }) {
   const mine = intel.mine;
   if (mine == null) return <div className="mk-unknown">Unknown · {intel.mine_error}</div>;
+  // StubHub's own payout for the listing at this price. Missing = not shown, never guessed.
+  const payout = (z) => intel.card?.channels?.ftn?.mineStubhub?.find(m => m.zone === z.zone && Math.round(m.listEur) === Math.round(z.priceEur))?.payoutEur ?? null;
   if (!mine.zones?.length) return <p className="muted">You have no active StubHub listing for this game.</p>;
   return (
     <>
@@ -317,7 +394,7 @@ function MyZones({ intel }) {
                 {t?.move ? <PulseTag state={t.move.dir} pct={t.move.pct} /> : <span className="muted">Trend: {zoneNoTrend(t)}</span>}
               </span>
               <span>
-                You: {eur0(z.priceEur)} x{z.qty}
+                You: {eur0(z.priceEur)} x{z.qty}{payout(z) != null ? <> · you receive <strong>{eur0(payout(z))}</strong></> : null}
                 {z.rank != null ? <> · <strong>#{z.rank}</strong> of {z.comparableCount + 1}</> : ' · rank unknown'}
                 {z.rank === 1 ? ' · you are the cheapest' : g != null ? ` · cheapest ${eur0(z.floorEur)}, you are ${g}% above` : ''}
               </span>
