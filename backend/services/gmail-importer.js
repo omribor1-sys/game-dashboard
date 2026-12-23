@@ -85,7 +85,7 @@ function insertOrder(data) {
     data.order_number  || null,
     data.sales_channel || null,
     data.total_amount  || 0,
-    data.ticket_quantity || 1,
+    data.ticket_quantity || null, // unknown stays NULL: import-health reports it, a made-up 1 is invisible
     data.category      || null,
     data.row_seat      || null,
     data.game_datetime || null,
@@ -103,6 +103,28 @@ function setSoldAt(orderNumber, soldAt) {
   if (!row || (row.sold_at && row.sold_at <= soldAt)) return false;
   db.prepare('UPDATE orders SET sold_at = ? WHERE order_number = ?').run(soldAt, String(orderNumber));
   logUpdate('gmail-import', String(orderNumber), 'sold_at', row.sold_at || null, soldAt);
+  return true;
+}
+
+// Complete an order whose email was not understood the first time. An empty game_datetime or
+// ticket_quantity is the mark of such an import, so a fully read (or hand-corrected) order is
+// never touched. The amount and the buyer are never touched either. Returns true if changed.
+function fillUnread(parsed) {
+  if (!parsed.order_number || !parsed.game_datetime || !parsed.ticket_quantity) return false;
+  const row = db.prepare(`SELECT game_datetime, ticket_quantity, row_seat, category FROM orders
+    WHERE order_number = ? AND deleted_at IS NULL`).get(String(parsed.order_number));
+  if (!row || (row.game_datetime && row.ticket_quantity != null)) return false;
+  const next = {
+    game_datetime: row.game_datetime || parsed.game_datetime,
+    ticket_quantity: parsed.ticket_quantity,
+    row_seat: row.row_seat || parsed.row_seat,
+    category: row.category || parsed.category,
+  };
+  for (const [field, value] of Object.entries(next)) {
+    if (value == null || String(value) === String(row[field])) continue;
+    db.prepare(`UPDATE orders SET ${field} = ? WHERE order_number = ?`).run(value, String(parsed.order_number));
+    logUpdate('gmail-import', String(parsed.order_number), field, row[field], value);
+  }
   return true;
 }
 
@@ -130,7 +152,14 @@ function parseStubHub(subject, body) {
     // Game datetime — "Sun, 19/04/2026, 16:30 Europe/London"
     // OR newer format: "Saturday, 18/04/2026, 20:00 Europe/London"
     // Must include timezone marker to avoid matching the ticket-transfer deadline date
+    // Since 2026-12-10: "Sun, 20 Dec 2026, 16:30", no time zone. Read only between "Sale info" and
+    // "OrderID", where the deadline never appears.
+    const saleInfo = (body.match(/Sale\s+info([\s\S]*?)OrderID/i) || [])[1] || '';
+    const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+    const wordDate = saleInfo.match(/(\w{2,10}),\s+(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4}),\s+(\d{1,2}:\d{2})/);
+    const wordMonth = wordDate ? MONTHS.indexOf(wordDate[3].slice(0, 3).toLowerCase()) + 1 : 0;
     const dtMatch = body.match(/(\w{2,10}),\s+(\d{1,2})\/(\d{1,2})\/(\d{4}),\s+(\d{1,2}:\d{2})\s+Europe\//i)
+      || (wordMonth ? [wordDate[0], wordDate[1], wordDate[2].padStart(2, '0'), String(wordMonth).padStart(2, '0'), wordDate[4], wordDate[5]] : null)
       || body.match(/(\w{2,10}),\s+(\d{1,2})\/(\d{1,2})\/(\d{4}),\s+(\d{1,2}:\d{2})\s+\d{2}:\d{2}/i) // fallback with offset
       || body.match(/(\w{2,10}),\s+(\d{1,2})\/(\d{1,2})\/(\d{4}),\s+(\d{1,2}:\d{2})(?!\s*\n)/i); // last-resort fallback (not line-end)
     let game_date = null;
@@ -158,9 +187,11 @@ function parseStubHub(subject, body) {
       || subject.match(/Order#\s*(\d{6,12})/i);
     const order_number = orderMatch ? orderMatch[1] : null;
 
-    // Ticket quantity — "2 ticket(s)"
-    const qtyMatch = body.match(/(\d+)\s*ticket\(s\)/i);
-    const ticket_quantity = qtyMatch ? parseInt(qtyMatch[1]) : 1;
+    // Ticket quantity — "2 ticket(s)", since 2026-12-10 "2 tickets", right after the order number.
+    // null when unreadable, never a guess: a silent 1 miscounted 54 orders in December 2026.
+    const qtyMatch = body.match(/OrderID\s*#\s*\d+\s+(\d+)\s*ticket/i)
+      || body.match(/(\d+)\s*ticket\(s\)/i);
+    const ticket_quantity = qtyMatch ? parseInt(qtyMatch[1]) : null;
 
     // Category — single line like "Shortside Upper 124" or "Longside Lower 031"
     // Use [ \t] not \s to avoid spanning multiple lines
@@ -168,9 +199,10 @@ function parseStubHub(subject, body) {
     const category = categoryMatch ? categoryMatch[1].trim() : null;
 
     // Row and seats — "Row oneseatgap | Seat(s) 822,824"
-    const rowMatch = body.match(/Row\s+([^|\n]+)\s*\|\s*Seat\(s\)\s*([^\n\r]+)/i);
+    // Since 2026-12-10 also "Row Veryclose | General admission", without "Seat(s)".
+    const rowMatch = body.match(/Row\s+([^|\n]+)\s*\|\s*(Seat\(s\)\s*)?([^\n\r]+)/i);
     const row_seat = rowMatch
-      ? `Row ${rowMatch[1].trim()} | Seat(s) ${rowMatch[2].trim()}`
+      ? `Row ${rowMatch[1].trim()} | ${rowMatch[2] ? 'Seat(s) ' : ''}${rowMatch[3].trim()}`
       : null;
 
     // Payment Total — "Payment Total   €612.48"
@@ -263,7 +295,7 @@ function parseFootballTicketNet(subject, body) {
       results.push({
         game_name: normalizeGameName(evM[1].trim() + (game_datetime ? ` | ${game_datetime}` : ''), db),
         order_number, buyer_name: null, buyer_email: null,
-        ticket_quantity: qtyM ? parseInt(qtyM[1]) : 1,
+        ticket_quantity: qtyM ? parseInt(qtyM[1]) : null,
         category: catM ? catM[1].trim() : null,
         row_seat: rowM ? `Block ${rowM[1]} | Row ${rowM[2].trim()} | Seats ${rowM[3].trim()}` : null,
         total_amount: parseFloat(totM[1].replace(/,/g, '')), currency: totM[2].toUpperCase(),
@@ -287,7 +319,7 @@ function parseFootballTicketNet(subject, body) {
       // Ticket Quantity: "Ticket Quantity  2"
       const qtyM = body.match(/Ticket Quantity[\s|]*(\d+)/i)
         || body.match(/Quantity[:\s]*(\d+)/i);
-      const ticket_quantity = qtyM ? parseInt(qtyM[1]) : 1;
+      const ticket_quantity = qtyM ? parseInt(qtyM[1]) : null;
 
       // Category: "Category  Longside Lower Level  Split Type..."
       // No \b before "Category": the redesigned table glues it to the previous value
@@ -412,7 +444,7 @@ function parseTicombo(subject, body) {
       game_name_base && game_datetime ? `${game_name_base} | ${game_datetime}` : game_name_base, db);
 
     const qtyMatch = text.match(/(\d+)\s*tickets?\b/i);
-    const ticket_quantity = qtyMatch ? parseInt(qtyMatch[1]) : 1;
+    const ticket_quantity = qtyMatch ? parseInt(qtyMatch[1]) : null;
 
     const catMatch = text.match(/Category:\s*([A-Za-z][A-Za-z0-9 \-]{1,40}?)\s+(?:Total Ticket Price|Section|$)/i);
     const category = catMatch ? catMatch[1].trim() : null;
@@ -460,7 +492,7 @@ async function checkEmailsAndImport(options = {}) {
 
   const auth   = getOAuth2Client();
   const gmail  = google.gmail({ version: 'v1', auth });
-  const stats  = { checked: 0, imported: 0, skipped: 0, soldAtSet: 0, errors: [] };
+  const stats  = { checked: 0, imported: 0, skipped: 0, soldAtSet: 0, completed: 0, errors: [] };
   const importedOrders = [];
   let gbpRate = null;
 
@@ -576,6 +608,7 @@ async function checkEmailsAndImport(options = {}) {
           if (orderExists(parsed.order_number)) {
             console.log(`[Gmail] Order ${parsed.order_number} already exists — skip`);
             if (setSoldAt(parsed.order_number, soldAt)) stats.soldAtSet++;
+            if (fillUnread(parsed)) stats.completed++;
             stats.skipped++;
           } else {
             // DB is EUR everywhere (StubHub pays EUR). FTN pays GBP: convert at today's BOI rate.
@@ -654,7 +687,7 @@ async function sendSummaryEmail(auth, stats, importedOrders) {
       bodyText += `${'-'.repeat(40)}\n`;
       for (const o of futureOrders) {
         bodyText += `\n[${o.sales_channel}] ${o.game_name || '?'}\n`;
-        bodyText += `  Order #${o.order_number} | ${o.ticket_quantity} ticket(s) | ${o.total_amount ? 'GBP/EUR ' + o.total_amount.toFixed(2) : 'no amount'}\n`;
+        bodyText += `  Order #${o.order_number} | ${o.ticket_quantity ?? '?'} ticket(s) | ${o.total_amount ? 'GBP/EUR ' + o.total_amount.toFixed(2) : 'no amount'}\n`;
         if (o.category)    bodyText += `  Category: ${o.category}\n`;
         if (o.row_seat)    bodyText += `  Seats: ${o.row_seat}\n`;
         if (o.buyer_name)  bodyText += `  Buyer: ${o.buyer_name}${o.buyer_email ? ' <' + o.buyer_email + '>' : ''}\n`;
@@ -697,4 +730,4 @@ async function sendSummaryEmail(auth, stats, importedOrders) {
   }
 }
 
-module.exports = { checkEmailsAndImport, getOAuth2Client, getPlainText, _parseStubHub: parseStubHub, sendSummaryEmail, parseTicombo, parseFootballTicketNet, setSoldAt };
+module.exports = { checkEmailsAndImport, getOAuth2Client, getPlainText, _parseStubHub: parseStubHub, sendSummaryEmail, parseTicombo, parseFootballTicketNet, setSoldAt, fillUnread };
