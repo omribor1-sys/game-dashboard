@@ -316,9 +316,11 @@ const RIVALS = { pair: 'pairs', single: 'singles', set: 'sets' };
 function MyFtn({ ftn }) {
   const synced = ftn.mineSyncedAt ? new Date(ftn.mineSyncedAt).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' }) : null;
   if (!synced) return <div className="mk-unknown">Unknown · your FTN seller page has not been read yet. Open it once in Chrome.</div>;
-  if (!ftn.mine.length) return <p className="muted">You have no active FTN listing for this game (last read {synced}).</p>;
+  const stopped = ftn.mineStopped ? <div className="error-box">Your FTN listings were last read {synced}, so prices you changed since are missing. Open your FTN seller page in Chrome. If the box in its corner is red, the reading is broken.</div> : null;
+  if (!ftn.mine.length) return <>{stopped}<p className="muted">You have no active FTN listing for this game (last read {synced}).</p></>;
   return (
     <>
+      {stopped}
       <ul className="pl-zones">
         {ftn.mine.map((m, i) => (
           <li key={i}>
