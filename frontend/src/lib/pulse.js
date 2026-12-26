@@ -32,6 +32,11 @@ export function zoneNoTrend(z) {
 
 /** His zones that have a direction, biggest move first: what the panel row has room for. */
 export const movingZones = (pulse) => (pulse.zones || []).filter(z => z.move)
+  // Sold out of a zone since the scan: it is no longer my area.
+  .filter(z => !pulse.mine?.zones || pulse.mine.zones.some(m => m.zone.toLowerCase() === z.zone.toLowerCase()))
   .sort((a, b) => Math.abs(b.move.pct) - Math.abs(a.move.pct));
 
 export const isMine = (g) => !!(g.mine && g.mine.qty);
+
+/** My zone with the best place, or null when none is ranked. */
+export const bestRank = (mine) => (mine?.zones || []).filter(z => z.rank != null).sort((a, b) => a.rank - b.rank)[0] || null;

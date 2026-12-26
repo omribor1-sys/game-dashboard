@@ -34,6 +34,21 @@ function orderExists(n) {
   return !!db.prepare('SELECT 1 FROM orders WHERE order_number = ?').get(String(n));
 }
 
+// Orders the import DID take in the window but could not read in full. The order exists, so the
+// check above is happy - that is how "2 tickets" was stored as 1 for two weeks (2026-12-10).
+function listIncomplete(days) {
+  return db.prepare(`
+    SELECT order_number, sales_channel, ticket_quantity, game_datetime FROM orders
+    WHERE deleted_at IS NULL AND (status IS NULL OR status != 'Cancelled')
+      AND sales_channel IN (${SOURCES.map(() => '?').join(',')})
+      AND created_at >= datetime('now', ?)
+      AND (ticket_quantity IS NULL OR game_datetime IS NULL)
+  `).all(...SOURCES.map(s => s.name), `-${Number(days)} days`).map(o => ({
+    source: o.sales_channel, order: o.order_number,
+    lacks: [o.ticket_quantity == null && 'quantity', !o.game_datetime && 'game date'].filter(Boolean).join(' + '),
+  }));
+}
+
 // Every sale mail of every source in the window -> { source, order, subject, date }.
 // order = null means a sale mail we cannot read (a format change) - reported, never ignored.
 async function listSaleMails(days) {
@@ -86,7 +101,7 @@ function save(result) {
 }
 
 async function checkImportHealth({ days = 10, heal = true, notify = true } = {}) {
-  const result = { at: new Date().toISOString(), days, ok: false, sales: 0, missing: [], unreadable: [], healed: 0, error: null };
+  const result = { at: new Date().toISOString(), days, ok: false, sales: 0, missing: [], unreadable: [], incomplete: [], healed: 0, error: null };
   try {
     let mails = await listSaleMails(days);
     result.sales = new Set(mails.map(m => m.order).filter(Boolean)).size;
@@ -103,15 +118,16 @@ async function checkImportHealth({ days = 10, heal = true, notify = true } = {})
     }
     result.missing = [...new Map(missing.map(m => [m.order, m])).values()];
     result.unreadable = mails.filter(m => !m.order);
-    result.ok = !result.missing.length && !result.unreadable.length;
+    result.incomplete = listIncomplete(days);
+    result.ok = !result.missing.length && !result.unreadable.length && !result.incomplete.length;
   } catch (e) {
     result.error = e.message;
   }
   save(result);
-  console.log('[import-health]', JSON.stringify({ ok: result.ok, sales: result.sales, by_source: result.by_source, healed: result.healed, missing: result.missing.length, unreadable: result.unreadable.length, error: result.error }));
+  console.log('[import-health]', JSON.stringify({ ok: result.ok, sales: result.sales, by_source: result.by_source, healed: result.healed, missing: result.missing.length, unreadable: result.unreadable.length, incomplete: result.incomplete.length, error: result.error }));
   if (notify && !result.ok) {
     // hourly runs: the same problem alerts again only every 12h, a new one at once
-    const sig = result.error || [...result.missing.map(m => m.order), ...result.unreadable.map(m => m.subject)].sort().join(',');
+    const sig = result.error || [...result.missing.map(m => m.order), ...result.unreadable.map(m => m.subject), ...result.incomplete.map(m => `${m.order}:${m.lacks}`)].sort().join(',');
     const prev = db.prepare("SELECT value FROM settings WHERE key='import_health_alert'").get();
     const p = prev ? JSON.parse(prev.value) : {};
     if (p.sig !== sig || Date.now() - Date.parse(p.at || 0) > 12 * 36e5) {
@@ -130,7 +146,9 @@ function formatAlert(r) {
     ...r.missing.slice(0, 15).map(m => `- ${m.source} ${m.order} (${m.date}) ${m.subject.slice(0, 70)}`));
   if (r.unreadable.length) lines.push(`🔴 GameYield: ${r.unreadable.length} sale email(s) with no readable order number - the email format may have changed:`,
     ...r.unreadable.slice(0, 5).map(m => `- ${m.source} ${m.date} ${m.subject.slice(0, 70)}`));
+  if (r.incomplete?.length) lines.push(`🔴 GameYield: ${r.incomplete.length} order(s) were imported without a ticket quantity or game date - the email format may have changed:`,
+    ...r.incomplete.slice(0, 15).map(m => `- ${m.source} ${m.order}: no ${m.lacks}`));
   return lines.join('\n');
 }
 
-module.exports = { checkImportHealth, orderNumberOf, formatAlert, SALE_SUBJECT, SOURCES };
+module.exports = { checkImportHealth, listIncomplete, orderNumberOf, formatAlert, SALE_SUBJECT, SOURCES };

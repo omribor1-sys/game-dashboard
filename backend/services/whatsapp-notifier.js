@@ -86,7 +86,7 @@ async function sendWhatsAppSummary(stats, importedOrders) {
 
   for (const o of futureOrders) {
     msg += `\n*${o.game_name || 'Unknown Game'}*\n`;
-    msg += `  Order #${o.order_number} | ${o.ticket_quantity} ticket(s)`;
+    msg += `  Order #${o.order_number} | ${o.ticket_quantity ?? '?'} ticket(s)`;
     if (o.total_amount) msg += ` | €${o.total_amount.toFixed(2)}`;
     msg += `\n`;
     if (o.category)   msg += `  📍 ${o.category}\n`;
